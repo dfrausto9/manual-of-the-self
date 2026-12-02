@@ -298,6 +298,47 @@ dialog.profdlg::backdrop { background: rgb(8 9 16 / .55); }
 .salebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 14px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--radius); font-size: 14px; margin-bottom: -18px; }
 .salebar s, .price s, #priceLine s { color: var(--muted); font-weight: 400; }
 .price s { font-size: .6em; margin-right: 6px; }
+
+/* Destiny Matrix */
+.matrix { display: grid; gap: 18px; }
+.mx-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 820px) { .mx-top { grid-template-columns: 1fr; } }
+.mx-chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; display: grid; gap: 8px; }
+.mx-chart svg { width: 100%; max-width: 440px; height: auto; display: block; margin: 0 auto; }
+.mx-chart .sq { fill: none; stroke-width: 1.2; }
+.mx-chart .sq.straight { stroke: var(--accent); } .mx-chart .sq.diag { stroke: var(--blend); }
+.mx-chart .axis { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.mx-pt { cursor: pointer; }
+.mx-pt circle { stroke-width: 1.2; }
+.mx-pt text { font-family: var(--display); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.mx-pt.outer circle { fill: var(--accent-soft); stroke: var(--accent); } .mx-pt.outer text { fill: var(--ink); font-size: 17px; }
+.mx-pt.diag circle { fill: var(--blend-soft); stroke: var(--blend); } .mx-pt.diag text { fill: var(--ink); font-size: 16px; }
+.mx-pt.inner circle { fill: var(--sunken); stroke: var(--line); } .mx-pt.inner text { fill: var(--muted); font-size: 13px; }
+.mx-pt.center circle { fill: var(--accent); stroke: var(--accent); } .mx-pt.center text { fill: var(--bg); font-size: 22px; }
+.mx-pt:hover circle, .mx-pt.sel circle { stroke: var(--ink); stroke-width: 2; }
+.mx-pt:focus-visible { outline: none; } .mx-pt:focus-visible circle { stroke: var(--ink); stroke-width: 2.5; }
+.mx-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; fill: var(--muted); text-anchor: middle; }
+.mx-side { display: grid; gap: 10px; align-content: start; }
+.mx-arc { font-family: var(--display); font-size: 30px; line-height: 1.1; }
+.mx-arc .n { color: var(--accent); margin-right: 8px; }
+.mx-core { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 820px) { .mx-core { grid-template-columns: 1fr; } }
+.mx-core .card .mx-arc { font-size: 22px; }
+.mx-gift { font-size: 14px; } .mx-shadow { font-size: 14px; color: var(--muted); }
+.mx-full { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.mx-full .card h3 { font-size: 18px; }
+.mx-nums { display: flex; gap: 6px; flex-wrap: wrap; }
+.mx-num { font-family: var(--display); font-size: 14px; padding: 1px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.mx-purpose { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.mx-purpose:first-of-type { border-top: 0; padding-top: 0; }
+.mx-purpose .ttl { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.mx-purpose strong { font-family: var(--display); font-weight: 400; font-size: 16px; }
+.mx-lock { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+@media (max-width: 820px) { .mx-lock { grid-template-columns: 1fr; } }
+.mx-lock ul { list-style: none; margin: 0; padding: 18px; display: grid; gap: 8px; background: var(--sunken); }
+.mx-lock li { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 14px; }
+.mx-lock li .blurline { filter: blur(4px); opacity: .5; user-select: none; color: var(--muted); font-size: 13px; flex: 1; text-align: right; overflow: hidden; white-space: nowrap; }
+.mx-lock .offer { padding: 20px; display: grid; gap: 10px; align-content: start; }
 </style>
 
 <div class="wrap">
@@ -313,7 +354,7 @@ dialog.profdlg::backdrop { background: rgb(8 9 16 / .55); }
       <p class="tagline">Your personal astrological manual, <em>stored right in your browser.</em></p>
       <p class="lede">Your birth chart read as a manual: what each part of you needs and how it works. Below it, the sky weather moving through your chart, with dates, so you can plan for it.</p>
       <p class="motto">You can't change the weather. You can prepare for it.</p>
-      <p class="pricing"><strong>Free:</strong> your full birth chart for anyone you like, saved in this browser with no account or password. <strong>Weather forecast:</strong> <span id="priceLine">$9 one time, per profile</span>.</p>
+      <p class="pricing"><strong>Free:</strong> your full birth chart for anyone you like, saved in this browser with no account or password. <strong>Weather forecast + full Destiny Matrix reading:</strong> <span id="priceLine">$9 one time, per profile</span>.</p>
       <ul class="checks">
         <li>Free unlimited basic charts</li>
         <li>Saved privately in your browser</li>
@@ -463,14 +504,23 @@ dialog.profdlg::backdrop { background: rgb(8 9 16 / .55); }
     <div class="maya" id="maya"></div>
   </section>
 
+  <section id="matrixSec">
+    <div class="head">
+      <div style="display:grid; gap:6px"><div class="eyebrow">Destiny Matrix · 22 arcana</div><h2>Your Destiny Matrix</h2></div>
+      <p class="sub">Another way to read your birth date, through the 22 Major Arcana of the tarot. It needs only the date. Tap any number on the chart to see what sits there.</p>
+    </div>
+    <div class="matrix" id="matrix"></div>
+  </section>
+
   <footer>
     <div class="policies">
       <div><strong>All sales final</strong><span>The full forecast is delivered instantly, so purchases aren't refundable. Preview the sample chart's full forecast before you buy. If something goes wrong, like a payment that didn't unlock your forecast, email me and I'll fix it.</span></div>
       <div><strong>Contact</strong><span>Questions or help with a purchase: <a href="mailto:tarotrightnow@gmail.com">tarotrightnow@gmail.com</a></span></div>
-      <div><strong>Privacy</strong><span>The free chart is calculated in your browser. The full forecast is calculated on our server; birth details are used for that calculation and not stored. Payments are handled by Stripe or PayPal, and your unlock is remembered in your browser. Google's ad tag uses cookies to tell us when a visit from a Google ad leads to a purchase; it gets the purchase amount, never your birth details.</span></div>
+      <div><strong>Privacy</strong><span>The free chart is calculated in your browser. The full forecast and Destiny Matrix reading are calculated on our server; birth details are used for that calculation and not stored. Payments are handled by Stripe or PayPal, and your unlock is remembered in your browser. Google's ad tag uses cookies to tell us when a visit from a Google ad leads to a purchase; it gets the purchase amount, never your birth details.</span></div>
     </div>
     <span>Tropical zodiac, Placidus houses (Porphyry above 66° latitude), true lunar node. Positions from the Astronomy Engine library.</span>
     <span>Maya days use the traditional count (correlation constant 584283). Day readings follow Barbara Tedlock, <cite>Time and the Highland Maya</cite>, revised edition (University of New Mexico Press, 1992), with sayings from Chichicastenango from Kenneth Johnson, <cite>Jaguar Wisdom</cite> (Llewellyn, 1997).</span>
+    <span>Destiny Matrix numbers follow Natalia Ladini's 22-arcana method (Marseille order: 8 is Justice, 11 is Strength). Readings are this site's own.</span>
     <span>Offered as a tool for reflection and planning. Your choices are always your own.</span>
   </footer>
 </div>

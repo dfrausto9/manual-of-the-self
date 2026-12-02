@@ -1,9 +1,9 @@
 // Builds public/index.html: one self-contained page with the free chart code inlined.
-// The forecast module (shared/forecast.js) is deliberately NOT included; it runs on the server only.
+// The forecast module (shared/forecast.js) and the paid depth files (shared/depth.js, shared/matrix-depth.js) are deliberately NOT included; they run on the server only.
 const fs = require("fs");
 const path = require("path");
 const read = f => fs.readFileSync(path.join(__dirname, f), "utf8");
-const libs = ["shared/cities.js", "shared/engine.js", "shared/interp.js", "shared/maya.js"].map(read).join("\n");
+const libs = ["shared/cities.js", "shared/engine.js", "shared/interp.js", "shared/maya.js", "shared/matrix.js"].map(read).join("\n");
 let page = read("src/template.html").replace("/*__LIBS__*/", () => libs).replace("/*__APP__*/", () => read("src/app.js"));
 // serve the astronomy library from our own site instead of a CDN
 page = page.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/astronomy-engine@[^"]+"><\/script>/, '<script src="/vendor/astronomy.browser.min.js"></script>');
@@ -42,4 +42,5 @@ fs.copyFileSync(path.join(__dirname, "node_modules/astronomy-engine/astronomy.br
 for (const f of fs.readdirSync(path.join(__dirname, "static"))) fs.copyFileSync(path.join(__dirname, "static", f), path.join(__dirname, "public", f));
 if (!html.includes("/vendor/astronomy.browser.min.js")) throw new Error("astronomy script tag not replaced");
 if (/transitCalendar|skyEvents/.test(html)) throw new Error("forecast code leaked into the public page");
+if (/matrixReading|Money comes through/.test(html)) throw new Error("paid Destiny Matrix text leaked into the public page");
 console.log(`built public/index.html (${(html.length / 1024).toFixed(0)} KB)`);
