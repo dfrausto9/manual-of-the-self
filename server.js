@@ -2,7 +2,7 @@
  * Manual of the Self — web server
  *
  * Free: the page itself (birth chart, manual, today's sky) is calculated in the visitor's browser.
- * Paid: the weather calendar is calculated here and only returned with a valid unlock token.
+ * Paid: the weather calendar and the full Destiny Matrix reading are calculated here and only returned with a valid unlock token.
  *
  * Payments: Stripe Checkout or PayPal, one-time. Stripe is the record of purchases, so no database is needed:
  *   - each Checkout Session carries a chart_hash (an HMAC of the birth chart, not the birth data itself)
@@ -31,6 +31,7 @@ global.Astronomy = require("astronomy-engine");
 const ENGINE = require("./shared/engine.js");
 const forecast = require("./shared/forecast.js")(ENGINE, global.Astronomy);
 const DEPTH = require("./shared/depth.js");   // paid reading depth (server only)
+const MATRIX_DEPTH = require("./shared/matrix-depth.js");   // paid Destiny Matrix reading (server only)
 
 const STRIPE_KEY = (process.env.STRIPE_SECRET_KEY || "").trim();
 const stripe = STRIPE_KEY ? require("stripe")(STRIPE_KEY) : null;
@@ -161,7 +162,7 @@ app.post("/api/checkout", limit(10), async (req, res) => {
       mode: "payment",
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: priceNow(), product_data: {
         name: PRODUCT_NAME + (saleOn() ? ` (${SALE.name})` : ""),
-        description: "Unlocks the weather calendar and chapters ahead for one birth chart. It updates every time you return.",
+        description: "Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast updates every time you return.",
       } } }],
       metadata: { chart_hash: chartHash(key), product: PRODUCT },
       payment_intent_data: { metadata: { chart_hash: chartHash(key), product: PRODUCT } },
@@ -318,6 +319,16 @@ app.post("/api/forecast", limit(40), (req, res) => {
     return res.status(403).json({ error: "locked" });
   const c = chartFrom(inp);
   res.json({ ...forecastFor(c, months), now: nowNotes(c, true) });
+});
+
+// The full Destiny Matrix reading: part of the same unlock as the forecast (one token per chart)
+app.post("/api/matrix", limit(40), (req, res) => {
+  const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
+  const key = ENGINE.chartKey(inp);
+  const isSample = req.body?.token === "sample" && key === SAMPLE_KEY;
+  if (!isSample && !safeEqual(req.body?.token || "", tokenFor(key)))
+    return res.status(403).json({ error: "locked" });
+  res.json(MATRIX_DEPTH.matrixReading(inp.date));
 });
 
 // ---------------- page ----------------

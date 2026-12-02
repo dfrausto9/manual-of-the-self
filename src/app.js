@@ -128,7 +128,7 @@
     $("#banner").innerHTML = inp.sample
       ? `<span class="pill accent">Sample chart</span><span>Born ${esc(when)} in ${esc(inp.label)}. Enter your own birth details above to read your chart.</span>`
       : `<span class="pill accent">${esc(inp.name || "Your chart")}</span><span>Born ${esc(when)} in ${esc(inp.label)}${c.timeKnown ? "" : " · birth time unknown, so houses and the Ascendant are left out"}.</span>`;
-    renderOverview(); renderWheel(); renderReading(); renderNow(); renderManual(); renderAspects(); renderMaya(); loadForecast();
+    renderOverview(); renderWheel(); renderReading(); renderNow(); renderManual(); renderAspects(); renderMaya(); renderMatrix(); loadForecast();
   }
 
   function renderOverview() {
@@ -356,6 +356,7 @@
   async function loadForecast() {
     const inp = state.input, key = E.chartKey(inp), mine = ++seq;
     const token = inp.sample ? "sample" : getTokens()[key];
+    loadMatrix(token);
     state.selectedEvent = null; $("#tlDetail").innerHTML = "";
     if (state.nowNotes) { state.nowNotes = null; renderNow(); }
     if (token) {
@@ -414,6 +415,7 @@
           <li>A calendar of every slow-planet transit to your chart, 3, 6 or 9 months ahead</li>
           <li>Peak days, retrogrades, eclipses and New and Full Moons</li>
           <li>A story and preparation notes for each chapter</li>
+          <li>Your full Destiny Matrix reading: talents, karmic tail, money, love, family lines and life purposes</li>
           <li>One payment, kept forever for this chart: it moves forward every time you come back</li>
         </ul>
         ${cfg.sale ? `<span class="pill accent" style="justify-self:start">${esc(cfg.sale.name)} · ends ${esc(saleEnds(cfg))}</span>` : ""}
@@ -633,6 +635,102 @@
         [`Your day sign comes round every 20 days. This time it carries the number ${mineDay.number}, which is ${num.strength}.`, `<strong>Keep an eye out for:</strong> ${esc(sign.watch)}`])) +
       note(fmtY(at(until.day)), `Your ${label(birth)} returns`, "Maya birthday", "accent",
         [`Your Maya birthday comes round every 260 days, and the next is ${until.day} day${until.day === 1 ? "" : "s"} away. Use it to look at what ended and what began since the last one.`]);
+  }
+
+
+  // ---------- Destiny Matrix ----------
+  // The chart, the arcana's short meanings and three core readings are free and drawn here from the birth date.
+  // The full reading comes from /api/matrix with the same unlock token as the forecast.
+  const MX = MATRIX;
+  const MX_XY = { A: [40, 200], B: [200, 40], C: [360, 200], D: [200, 360], E: [200, 200],
+    F: [87, 87], G: [313, 87], H: [313, 313], I: [87, 313],
+    A1: [88, 200], A2: [134, 200], B1: [200, 88], B2: [200, 134], C1: [312, 200], C2: [266, 200], D1: [200, 312], D2: [200, 266] };
+  const mxKind = k => k === "E" ? "center" : "ABCD".includes(k) && k.length === 1 ? "outer" : "FGHI".includes(k) && k.length === 1 ? "diag" : "inner";
+  const mxR = { center: 26, outer: 20, diag: 18, inner: 15 };
+  const arcLine = n => `<span class="n">${n}</span>${esc(MX.ARCANA[n].name)}`;
+  const mxCache = { key: null };
+
+  function renderMatrix() {
+    const M = MX.fromDate(state.input.date);
+    state.mx = M; state.mxSel = "E"; mxCache.key = null;
+    const order = ["F", "G", "H", "I", "A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2", "A", "B", "C", "D", "E"];
+    const pts = order.map(k => { const [x, y] = MX_XY[k], kind = mxKind(k);
+      return `<g class="mx-pt ${kind}" data-k="${k}" tabindex="0" role="button" aria-label="${esc(MX.POINTS[k])}: ${M[k]}, ${esc(MX.ARCANA[M[k]].name)}"><circle cx="${x}" cy="${y}" r="${mxR[kind]}"/><text x="${x}" y="${y}">${M[k]}</text></g>`; }).join("");
+    const svg = `<svg viewBox="0 0 400 420" role="group" aria-label="Destiny Matrix chart">
+      <polygon class="sq straight" points="40,200 200,40 360,200 200,360"/>
+      <polygon class="sq diag" points="87,87 313,87 313,313 87,313"/>
+      <line class="axis" x1="40" y1="200" x2="360" y2="200"/><line class="axis" x1="200" y1="40" x2="200" y2="360"/>
+      <line class="axis" x1="87" y1="87" x2="313" y2="313"/><line class="axis" x1="313" y1="87" x2="87" y2="313"/>
+      <text class="mx-lbl" x="200" y="12">Talents</text><text class="mx-lbl" x="200" y="402">Karmic tail</text>
+      <text class="mx-lbl" x="44" y="236">Personality</text><text class="mx-lbl" x="356" y="236">Year</text>
+      <text class="mx-lbl" x="87" y="56">Father</text><text class="mx-lbl" x="313" y="56">Mother</text>
+      <text class="mx-lbl" x="313" y="350">Father</text><text class="mx-lbl" x="87" y="350">Mother</text>
+      ${pts}</svg>`;
+    const core = MX.CORE.map(c => { const n = M[c.key], a = MX.ARCANA[n];
+      return `<div class="card"><div class="meta">${esc(c.sub)}</div><h3>${esc(c.label)}</h3><div class="mx-arc">${arcLine(n)}</div>
+        <p class="mx-gift">${esc(c.intro)} ${esc(a.gift)}</p><p class="mx-shadow">Watch for: ${esc(a.shadow.charAt(0).toLowerCase() + a.shadow.slice(1))}</p></div>`; }).join("");
+    $("#matrix").innerHTML = `<div class="mx-top"><div class="mx-chart">${svg}<p class="banner" style="justify-content:center">Tap a number to read it.</p></div>
+      <aside class="mx-side" id="mxSide" aria-live="polite"></aside></div>
+      <div class="mx-core">${core}</div>
+      <div id="mxFull"></div>`;
+    $("#matrix").querySelectorAll(".mx-pt").forEach(g => {
+      const pick = () => { state.mxSel = g.dataset.k; renderMxSide(); };
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    });
+    renderMxSide();
+  }
+
+  function renderMxSide() {
+    const k = state.mxSel, n = state.mx[k], a = MX.ARCANA[n];
+    $("#matrix").querySelectorAll(".mx-pt").forEach(g => g.classList.toggle("sel", g.dataset.k === k));
+    $("#mxSide").innerHTML = `<div class="eyebrow">${esc(MX.POINTS[k])}</div><div class="mx-arc">${arcLine(n)}</div>
+      <p class="q">${esc(a.essence)}</p><p>${esc(a.gift)}</p><p class="mx-shadow">Watch for: ${esc(a.shadow.charAt(0).toLowerCase() + a.shadow.slice(1))}</p>
+      <dl class="kv note"><dt>Talents</dt><dd class="mono">${state.mx.talents.join(" · ")}</dd><dt>Karmic tail</dt><dd class="mono">${state.mx.karmicTail.join(" · ")}</dd>
+        <dt>Life purposes</dt><dd class="mono">${state.mx.personal} · ${state.mx.social} · ${state.mx.spiritual}</dd></dl>`;
+  }
+
+  async function loadMatrix(token) {
+    const inp = state.input, key = E.chartKey(inp) + "|" + (token || "");
+    if (mxCache.key === key) return;
+    mxCache.key = key;
+    if (token) {
+      try {
+        const r = await post("/api/matrix", { birth: birthOf(inp), token });
+        if (mxCache.key !== key) return;
+        if (r.ok) return renderMxFull(r.data);
+      } catch (e) { if (mxCache.key !== key) return; }
+    }
+    renderMxLocked();
+  }
+
+  function renderMxFull(d) {
+    const nums = ns => `<div class="mx-nums">${ns.map(n => `<span class="mx-num">${n} · ${esc(MX.ARCANA[n].name)}</span>`).join("")}</div>`;
+    const note = state.input.sample ? `<div class="unlocked-note" style="grid-column:1/-1"><span class="pill accent">Sample</span><span>This is the full Destiny Matrix reading for the sample chart. Enter your birth details above to unlock your own with your forecast.</span></div>`
+      : `<div class="unlocked-note" style="grid-column:1/-1"><span class="pill flow">Unlocked</span><span>Your full Destiny Matrix reading, included with your forecast.</span></div>`;
+    $("#mxFull").innerHTML = `<div class="mx-full">${note}` + d.sections.map(s => `<div class="card">
+        <h3>${esc(s.title)}</h3>${nums(s.numbers)}<p class="mx-shadow">${esc(s.intro)}</p>
+        ${s.lines ? `<div class="story">${s.lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>` : ""}
+        ${s.purposes ? s.purposes.map(p => `<div class="mx-purpose"><div class="ttl"><strong>${esc(p.name)}</strong><span class="meta">${esc(p.ages)}</span>${p.now ? `<span class="pill accent">Now</span>` : ""}</div>
+          <div class="mx-arc" style="font-size:18px">${arcLine(p.number)}</div><p>${esc(p.text)}</p></div>`).join("") : ""}
+      </div>`).join("") + `</div>`;
+  }
+
+  async function renderMxLocked() {
+    const M = state.mx, cfg = await getConfig();
+    const rows = [["Your personality, in depth", [M.A, M.A1, M.A2]], ["Your talents", M.talents], ["Your karmic tail", M.karmicTail],
+      ["Money", [M.C2]], ["Love", [M.D2]], ["Your family lines", [M.F, M.H, M.G, M.I]], ["Your life purposes by age", [M.personal, M.social, M.spiritual]]];
+    $("#mxFull").innerHTML = `<div class="mx-lock">
+      <ul aria-label="Included in the full reading">${rows.map(([t, ns]) => `<li><span>${esc(t)} <span class="mono" style="color:var(--muted)">${ns.join(" · ")}</span></span><span class="blurline" aria-hidden="true">what it asks of you and how to use it</span></li>`).join("")}</ul>
+      <div class="offer">
+        <h3>The full reading</h3>
+        <p>Your talents, the karmic tail you came in with, how money and love tend to flow for you, the gifts and patterns of your family lines, and which life purpose leads at your age, with what to do about each.</p>
+        <p class="fine">Included in the forecast unlock: one payment opens your full weather forecast and your full Destiny Matrix reading for this chart.</p>
+        <div class="row"><button type="button" class="btn" id="mxBuy">${cfg.payments ? `Unlock both · ${priceText(cfg)}` : "See the unlock"}</button>
+        <button type="button" class="linkbtn" id="mxSample">See the sample's full reading</button></div>
+      </div></div>`;
+    $("#mxBuy").addEventListener("click", () => { $("#calSec").scrollIntoView({ block: "start" }); setTimeout(() => $("#buyBtn")?.focus({ preventScroll: true }), 400); });
+    $("#mxSample").addEventListener("click", () => { fillForm(SAMPLE); load({ ...SAMPLE }); $("#matrixSec").scrollIntoView({ block: "start" }); });
   }
 
   // ---------- your Maya day ----------
