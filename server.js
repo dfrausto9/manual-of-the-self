@@ -337,6 +337,15 @@ app.get("/robots.txt", (req, res) => res.type("text/plain").send(`User-agent: *\
 app.get("/sitemap.xml", (req, res) => res.type("application/xml").send(
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${SITE_URL}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`));
 
+// Installable app: phones must always check for a new service worker, and the manifest needs its own type.
+app.get("/sw.js", (req, res) => {
+  res.set({ "Cache-Control": "no-cache", "Service-Worker-Allowed": "/" });
+  res.type("application/javascript").sendFile(path.join(__dirname, "public", "sw.js"));
+});
+app.get("/manifest.webmanifest", (req, res) => {
+  res.set("Cache-Control", "public, max-age=600");
+  res.type("application/manifest+json").sendFile(path.join(__dirname, "public", "manifest.webmanifest"));
+});
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], maxAge: "10m" }));
 app.get("/healthz", (req, res) => res.send("ok"));
 

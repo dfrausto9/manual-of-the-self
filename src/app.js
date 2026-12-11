@@ -916,6 +916,32 @@
     if (good) setTimeout(() => $("#calSec").scrollIntoView({ block: "start" }), 400);
   }
 
+  // Installable app: register the service worker (offline support) and offer an install button.
+  // Android and desktop browsers fire beforeinstallprompt; iPhone/iPad Safari has no install
+  // button, so they get a one-line "Add to Home Screen" tip instead. Nothing shows once installed.
+  function setupApp() {
+    const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+    }
+    if (standalone) { if (ios) $("#appTip").hidden = false; return; }
+    if (ios) { $("#iosTip").hidden = false; $("#getApp").hidden = false; return; }
+    let deferred = null;
+    window.addEventListener("beforeinstallprompt", e => {
+      e.preventDefault(); deferred = e;
+      $("#installBtn").hidden = false; $("#getApp").hidden = false;
+    });
+    $("#installBtn").addEventListener("click", async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      try { await deferred.userChoice; } catch (e) {}
+      deferred = null; $("#getApp").hidden = true;
+    });
+    window.addEventListener("appinstalled", () => { $("#getApp").hidden = true; });
+  }
+  setupApp();
+
   (async () => {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) {}

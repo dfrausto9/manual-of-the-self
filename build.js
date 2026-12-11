@@ -18,6 +18,11 @@ const html = `<!doctype html>
 <meta name="description" content="Your birth chart read as a manual of the self, with a dated forecast of the sky weather moving through it.">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Manual">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#131c3a">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Manual of the Self">
@@ -40,7 +45,15 @@ fs.writeFileSync(path.join(__dirname, "public/index.html"), html);
 fs.mkdirSync(path.join(__dirname, "public/vendor"), { recursive: true });
 fs.copyFileSync(path.join(__dirname, "node_modules/astronomy-engine/astronomy.browser.min.js"), path.join(__dirname, "public/vendor/astronomy.browser.min.js"));
 for (const f of fs.readdirSync(path.join(__dirname, "static"))) fs.copyFileSync(path.join(__dirname, "static", f), path.join(__dirname, "public", f));
+// service worker for the installable app: versioned by the page and app files, so each deploy refreshes the offline cache
+const version = require("crypto").createHash("sha256")
+  .update(html).update(read("src/sw.js"))
+  .update(fs.readdirSync(path.join(__dirname, "static")).sort().join(","))
+  .digest("hex").slice(0, 12);
+fs.writeFileSync(path.join(__dirname, "public/sw.js"), read("src/sw.js").replace(`"__VERSION__"`, JSON.stringify(version)));
 if (!html.includes("/vendor/astronomy.browser.min.js")) throw new Error("astronomy script tag not replaced");
 if (/transitCalendar|skyEvents/.test(html)) throw new Error("forecast code leaked into the public page");
 if (/matrixReading|Money comes through/.test(html)) throw new Error("paid Destiny Matrix text leaked into the public page");
+if (!html.includes('rel="manifest"')) throw new Error("app manifest link missing");
+if (fs.readFileSync(path.join(__dirname, "public/sw.js"), "utf8").includes(`"__VERSION__"`)) throw new Error("service worker version not set");
 console.log(`built public/index.html (${(html.length / 1024).toFixed(0)} KB)`);

@@ -265,6 +265,8 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
 .pricing { font-size: 14px; color: var(--muted); max-width: 62ch; }
 .pricing strong { color: var(--ink); font-weight: 600; }
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); }
+.getapp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); }
+.getapp strong { color: var(--ink); font-weight: 600; }
 .checks li { display: inline-flex; align-items: center; gap: 6px; }
 .checks li::before { content: ""; width: 15px; height: 15px; border-radius: 50%; background: var(--flow-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='%2323786e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat; flex: none; }
 
@@ -360,6 +362,10 @@ dialog.profdlg::backdrop { background: rgb(8 9 16 / .55); }
         <li>Saved privately in your browser</li>
         <li>Move profiles to any device with a backup link</li>
       </ul>
+      <p class="getapp" id="getApp" hidden>
+        <button type="button" class="btn ghost sm" id="installBtn" hidden>Install the app</button>
+        <span id="iosTip" hidden>Get the app: on iPhone or iPad, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</span>
+      </p>
     </div>
     <form class="birth" id="birthForm" novalidate>
       <div class="fields">
@@ -407,6 +413,7 @@ dialog.profdlg::backdrop { background: rgb(8 9 16 / .55); }
           <label class="btn ghost sm" style="cursor:pointer">Import file<input type="file" id="profImport" accept=".json,application/json" hidden></label>
           <span class="pnote" id="profMsg" role="status"></span>
         </div>
+        <p class="pnote" id="appTip" hidden>Using the app on iPhone or iPad? It keeps its own saved profiles, separate from Safari. To bring them over: in Safari, open Saved profiles and tap Download backup file, then come back here and tap Import file.</p>
       </div>
     </div>
   </dialog>
