@@ -21,6 +21,9 @@
  *   SUPPORT_EMAIL       optional; shown to buyers (default tarotrightnow@gmail.com)
  *   PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET  optional; from a PayPal REST app. Both set = PayPal button shown
  *   PAYPAL_ENV          "sandbox" (default) while testing, "live" for real payments
+ *   OPENROUTER_API_KEY  optional; turns on the Season Letter in the paid forecast. Without it the page is unchanged
+ *   SEASON_LETTER_MODEL optional; default z-ai/glm-5.3-flash
+ *   SEASON_LETTERS_PER_DAY  optional; most letters written per day (default 300), a cap on AI spending
  *   PORT                set by Render
  */
 const path = require("path");
@@ -32,6 +35,7 @@ const ENGINE = require("./shared/engine.js");
 const forecast = require("./shared/forecast.js")(ENGINE, global.Astronomy);
 const DEPTH = require("./shared/depth.js");   // paid reading depth (server only)
 const MATRIX_DEPTH = require("./shared/matrix-depth.js");   // paid Destiny Matrix reading (server only)
+const SEASON = require("./shared/season-letter.js");   // paid Season Letter: timeline + AI-written letter (server only)
 
 const STRIPE_KEY = (process.env.STRIPE_SECRET_KEY || "").trim();
 const stripe = STRIPE_KEY ? require("stripe")(STRIPE_KEY) : null;
@@ -61,6 +65,12 @@ PAYPAL.api = PAYPAL.live ? "https://api-m.paypal.com" : "https://api-m.sandbox.p
 // Purchases are reported to Ads only when both are set; nothing about the buyer's chart is sent.
 const ADS = { id: (process.env.GOOGLE_ADS_ID || "").trim(), label: (process.env.GOOGLE_ADS_LABEL || "").trim() };
 ADS.on = /^AW-\d{6,15}$/.test(ADS.id) && /^[A-Za-z0-9_-]{4,64}$/.test(ADS.label);
+const LETTER = {
+  key: (process.env.OPENROUTER_API_KEY || "").trim(),
+  model: (process.env.SEASON_LETTER_MODEL || "").trim() || SEASON.MODEL,
+  perDay: parseInt(process.env.SEASON_LETTERS_PER_DAY || "300", 10),
+};
+LETTER.on = !!LETTER.key;
 const SITE_URL = (process.env.SITE_URL || "https://manualoftheself.com").replace(/\/+$/, "");
 const PRODUCT = "full-forecast-v1";
 const PRODUCT_NAME = "Manual of the Self: Full Forecast";
@@ -101,6 +111,27 @@ function forecastFor(c, months) {
   for (const e of cal.events) e.depth = DEPTH.depthFor(e, c, DEPTH.phaseOf(e, start));
   return { start, end: cal.end, events: cal.events, sky: forecast.skyEvents(c, start, cal.end) };
 }
+// Season Letter: always looks 6 months ahead, whatever length the calendar shows
+function seasonFor(c) {
+  const start = new Date(); start.setUTCHours(0, 0, 0, 0);
+  const themes = SEASON.pickThemes(forecast.transitCalendar(c, start, 6).events);
+  return themes.length ? { themes, timeline: SEASON.timeline(themes, start), sig: SEASON.signature(themes, start) } : null;
+}
+// Letters are kept in memory until the next deploy and in the buyer's browser. People with the same themes share one.
+const letters = new Map();
+let letterDay = "", lettersToday = 0;
+function letterFor(season) {
+  if (letters.has(season.sig)) return letters.get(season.sig);
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== letterDay) { letterDay = day; lettersToday = 0; }
+  if (lettersToday >= LETTER.perDay) return Promise.resolve(null);
+  lettersToday++;
+  const p = SEASON.write(season.themes, LETTER.key, { model: LETTER.model });
+  letters.set(season.sig, p);
+  if (letters.size > 2000) letters.delete(letters.keys().next().value);
+  p.then(l => { if (!l) setTimeout(() => letters.delete(season.sig), 60000).unref(); });   // failed: allow another try after a minute
+  return p;
+}
 // Extra notes for today's transits: full for buyers, a teaser line for everyone else
 function nowNotes(c, full) {
   const out = {}, now = new Date();
@@ -131,6 +162,7 @@ app.get("/api/config", (req, res) => {
   res.json({ payments: !!stripe, testMode: TEST_MODE, price: priceNow(), regularPrice: PRICE_CENTS, currency: "usd", support: SUPPORT_EMAIL,
              paypal: PAYPAL.on ? { clientId: PAYPAL.id, sandbox: !PAYPAL.live } : null,
              sale: saleOn() ? { name: SALE.name, endsAt: new Date(SALE.ends).toISOString() } : null,
+             letter: LETTER.on,
              ads: ADS.on ? { id: ADS.id, label: ADS.label } : null });
 });
 
@@ -318,7 +350,22 @@ app.post("/api/forecast", limit(40), (req, res) => {
   if (!isSample && !safeEqual(req.body?.token || "", tokenFor(key)))
     return res.status(403).json({ error: "locked" });
   const c = chartFrom(inp);
-  res.json({ ...forecastFor(c, months), now: nowNotes(c, true) });
+  const season = LETTER.on ? seasonFor(c) : null;
+  res.json({ ...forecastFor(c, months), now: nowNotes(c, true), season: season && { timeline: season.timeline, sig: season.sig } });
+});
+
+// The Season Letter: asked for after the forecast is on screen, so a slow AI never holds the page up
+app.post("/api/letter", limit(10), async (req, res) => {
+  if (!LETTER.on) return res.status(503).json({ error: "The Season Letter isn't set up." });
+  const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
+  const key = ENGINE.chartKey(inp);
+  const isSample = req.body?.token === "sample" && key === SAMPLE_KEY;
+  if (!isSample && !safeEqual(req.body?.token || "", tokenFor(key)))
+    return res.status(403).json({ error: "locked" });
+  const season = seasonFor(chartFrom(inp));
+  const letter = season && await letterFor(season);
+  if (!letter) return res.status(502).json({ error: "The letter couldn't be written right now." });
+  res.json({ sig: season.sig, letter });
 });
 
 // The full Destiny Matrix reading: part of the same unlock as the forecast (one token per chart)

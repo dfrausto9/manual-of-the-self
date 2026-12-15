@@ -54,6 +54,7 @@ fs.writeFileSync(path.join(__dirname, "public/sw.js"), read("src/sw.js").replace
 if (!html.includes("/vendor/astronomy.browser.min.js")) throw new Error("astronomy script tag not replaced");
 if (/transitCalendar|skyEvents/.test(html)) throw new Error("forecast code leaked into the public page");
 if (/matrixReading|Money comes through/.test(html)) throw new Error("paid Destiny Matrix text leaked into the public page");
+if (/OPENROUTER|Season Letter" for|Support from trusted people/.test(html)) throw new Error("Season Letter notes leaked into the public page");
 if (!html.includes('rel="manifest"')) throw new Error("app manifest link missing");
 if (fs.readFileSync(path.join(__dirname, "public/sw.js"), "utf8").includes(`"__VERSION__"`)) throw new Error("service worker version not set");
 console.log(`built public/index.html (${(html.length / 1024).toFixed(0)} KB)`);

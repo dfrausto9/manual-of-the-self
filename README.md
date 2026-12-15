@@ -4,6 +4,7 @@ Your birth chart read as a manual of the self, plus a dated forecast of the "sky
 
 - **Free:** how-to-read guide, big three, interactive chart wheel, the manual (every planet), inner aspects, today's sky weather, your Maya day, and your Destiny Matrix chart with three core readings. Calculated in the visitor's browser.
 - **Paid ($9 one time, per chart):** weather calendar and chapters ahead for 3, 6 or 9 months, plus the full Destiny Matrix reading (talents, karmic tail, money, love, family lines, life purposes by age). Calculated on the server and only returned with an unlock token.
+- **Season Letter (paid, optional):** a dated timeline of the reader's three biggest themes plus a short letter written by AI. On only when `OPENROUTER_API_KEY` is set.
 - The sample chart's full forecast and Destiny Matrix reading are open as a demo.
 
 ## How payments work
@@ -18,11 +19,18 @@ Stripe Checkout (cards, wallets) plus an optional PayPal button, no database. Ea
   - `PRICE_CENTS` — optional, default `900`.
   - `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` — optional, from a PayPal REST app (developer.paypal.com → Apps & Credentials). With both set, a PayPal button shows next to card checkout.
   - `PAYPAL_ENV` — `sandbox` (default) while testing, `live` for real payments. Use the matching app's ID and secret.
+  - `OPENROUTER_API_KEY`: optional; turns on the Season Letter. Use a key with a credit limit. Remove it to turn the letter off.
+  - `SEASON_LETTER_MODEL`, `SEASON_LETTERS_PER_DAY`: optional, default `z-ai/glm-5.3-flash` and `300`.
+
+## Season Letter
+- `shared/season-letter.js` (server only) picks the three biggest slow-planet themes for the next 6 months and calculates their dates. The AI never sees or writes a date, and never receives a name, email, birth details or planet positions.
+- Each letter is checked before it's shown: no astrology terms, dates, orders, certainty or missing parts, and exactly 6 options. One rewrite is allowed; after that the page shows the timeline without a letter.
+- There is no database. Letters are kept in server memory until the next deploy and in the buyer's browser. A letter is rewritten when its themes change or a new month starts.
 
 ## PayPal
 PayPal buyers pay in PayPal's own window. The server creates the order (price set on the server), captures it, checks it was for this chart, then records it in Stripe as a customer (email + `chart_hash`, `source: paypal`), so Restore works for PayPal buyers too. PayPal money lands in the PayPal account, not in Stripe payouts. Stripe promo codes only apply to card checkout.
 
 ## Project layout
-- `shared/engine.js` chart maths (browser + server) · `shared/forecast.js` transit calendar (server only) · `shared/interp.js` interpretations · `shared/maya.js` Maya day count and its copy (`npm test` checks it against known dates) · `shared/matrix.js` Destiny Matrix numbers and free readings · `shared/matrix-depth.js` full Destiny Matrix reading (server only) · `shared/cities.js` places
+- `shared/engine.js` chart maths (browser + server) · `shared/forecast.js` transit calendar (server only) · `shared/interp.js` interpretations · `shared/maya.js` Maya day count and its copy (`npm test` checks it against known dates) · `shared/matrix.js` Destiny Matrix numbers and free readings · `shared/season-letter.js` Season Letter (server only) · `shared/matrix-depth.js` full Destiny Matrix reading (server only) · `shared/cities.js` places
 - `src/template.html`, `src/app.js` the page · `build.js` assembles `public/index.html`
 - `server.js` Express server and API
