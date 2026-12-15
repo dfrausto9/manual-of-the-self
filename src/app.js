@@ -365,12 +365,53 @@
         if (mine !== seq) return;
         if (r.ok) {
           state.nowNotes = r.data.now || null; renderNow();
-          hydrate(r.data); showPaid(true); renderPaidNote(); renderTimeline(); renderChapters(); renderMayaAhead(); return;
+          hydrate(r.data); showPaid(true); renderPaidNote(); loadSeason(r.data.season, token); renderTimeline(); renderChapters(); renderMayaAhead(); return;
         }
         if (r.status === 403 && !inp.sample) setToken(key, null);
       } catch (e) { if (mine !== seq) return; }
     }
     showPaid(false); renderLocked(mine);
+  }
+
+  // ---------- Season Letter ----------
+  // The timeline is calculated by our server; the letter is written by AI and arrives a little later.
+  // Letters are saved in this browser, so reopening the forecast doesn't write a new one.
+  const LETTERS = "manual-of-the-self.letters";
+  const getLetters = () => { try { const m = JSON.parse(localStorage.getItem(LETTERS) || "{}"); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const saveLetter = (key, sig, letter) => { try { const m = getLetters(); m[key] = { sig, letter }; localStorage.setItem(LETTERS, JSON.stringify(m)); } catch (e) {} };
+  let letterSeq = 0;
+  async function loadSeason(season, token) {
+    const mine = ++letterSeq, box = $("#season");
+    if (!season || !season.timeline.length) { box.hidden = true; box.innerHTML = ""; return; }
+    const inp = state.input, key = E.chartKey(inp), saved = getLetters()[key];
+    if (saved && saved.sig === season.sig) return renderSeason(season, saved.letter);
+    renderSeason(season, null, true);
+    let letter = null;
+    try {
+      const r = await post("/api/letter", { birth: birthOf(inp), token });
+      if (r.ok) { letter = r.data.letter; saveLetter(key, r.data.sig, letter); }
+    } catch (e) {}
+    if (mine === letterSeq) renderSeason(season, letter, false);
+  }
+  function renderSeason(season, letter, waiting) {
+    const day = x => fmt(new Date(x)), cap = s => s[0].toUpperCase() + s.slice(1);
+    const rows = season.timeline.map(t => {
+      const when = `${t.now ? "Now" : day(t.start)} ${t.ongoing ? "until after" : "to"} ${day(t.end)}`;
+      const peak = cap(t.strongest.map(p => p === "now" ? "now" : day(p)).join(" and "));
+      return `<li><div><strong>${esc(t.theme)}</strong><span class="k">${esc(cap(t.area))}</span></div><div><span class="k">When</span>${esc(when)}</div><div><span class="k">Strongest</span>${esc(peak)}</div></li>`;
+    }).join("");
+    const body = letter ? `<div class="season-body">
+        <div><h4>The big picture</h4><p>${esc(letter.bigPicture)}</p></div>
+        <div><h4>What to be aware of</h4><p>${esc(letter.aware)}</p></div>
+        <div><h4>Ways to channel this energy</h4><ul>${letter.ways.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>
+        <div><h4>A question for you</h4><p class="ask">${esc(letter.question)}</p></div>
+      </div>
+      <p class="fine">This letter was written by AI from your forecast's main themes. The dates are calculated by this site, not by the AI. Take what's useful; the decisions are yours.</p>`
+      : waiting ? `<p class="season-wait" role="status">Writing your letter. It can take up to a minute; the rest of your forecast is ready below.</p>`
+      : `<p class="season-wait">Your letter couldn't be written just now. Your dates above and full forecast below are complete, and the letter will try again next time you open this page.</p>`;
+    const box = $("#season");
+    box.innerHTML = `<div class="season-top"><div class="eyebrow">Your Season Letter · next 6 months</div><h3>${esc(letter ? letter.title : "Your main themes")}</h3></div><ul class="season-tl">${rows}</ul>${body}`;
+    box.hidden = false;
   }
 
   async function renderPaidNote() {
@@ -415,6 +456,7 @@
           <li>A calendar of every slow-planet transit to your chart, 3, 6 or 9 months ahead</li>
           <li>Peak days, retrogrades, eclipses and New and Full Moons</li>
           <li>A story and preparation notes for each chapter</li>
+          ${cfg.letter ? `<li>Your Season Letter: your main themes and dates in plain words, with 6 ways to channel the energy</li>` : ""}
           <li>Your full Destiny Matrix reading: talents, karmic tail, money, love, family lines and life purposes</li>
           <li>One payment, kept forever for this chart: it moves forward every time you come back</li>
         </ul>
