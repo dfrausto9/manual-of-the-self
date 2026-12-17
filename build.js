@@ -7,8 +7,8 @@ const libs = ["shared/cities.js", "shared/engine.js", "shared/interp.js", "share
 let page = read("src/template.html").replace("/*__LIBS__*/", () => libs).replace("/*__APP__*/", () => read("src/app.js"));
 // serve the astronomy library from our own site instead of a CDN
 page = page.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/astronomy-engine@[^"]+"><\/script>/, '<script src="/vendor/astronomy.browser.min.js"></script>');
-// everything before the page wrapper (title, meta, fonts, styles) belongs in <head>
-const cut = page.indexOf('<div class="wrap">');
+// everything before the toolbar (title, meta, fonts, styles) belongs in <head>
+const cut = page.indexOf('<nav class="topbar"');
 const headExtra = page.slice(0, cut), body = page.slice(cut);
 const html = `<!doctype html>
 <html lang="en">

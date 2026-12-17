@@ -334,12 +334,48 @@
   // last day of the sale, in Pacific time ("Nov 30")
   const saleEnds = c => new Date(Date.parse(c.sale.endsAt) - 1).toLocaleDateString(undefined, { timeZone: "America/Los_Angeles", month: "short", day: "numeric" });
   const priceHtml = c => c.sale ? `<s>${money(c.regularPrice)}</s> ${priceText(c)}` : priceText(c);
+  // Toolbar, back-to-top button and section highlighting
+  function goTo(id) {
+    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (id === "top") window.scrollTo({ top: 0, behavior }); else document.getElementById(id)?.scrollIntoView({ block: "start", behavior });
+  }
+  function initToolbar() {
+    document.querySelectorAll("[data-go]").forEach(el => el.addEventListener("click", e => { e.preventDefault(); goTo(el.dataset.go); }));
+    $("#toTop").addEventListener("click", () => { goTo("top"); $(".tb-brand").focus({ preventScroll: true }); });
+    const links = [...document.querySelectorAll(".tb-links [data-go]")];
+    let queued = false;
+    const update = () => {
+      queued = false;
+      $("#toTop").hidden = scrollY < 700;
+      let cur = null;
+      for (const l of links) { const s = document.getElementById(l.dataset.go); if (s && s.getBoundingClientRect().top < 140) cur = l; }
+      if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = links[links.length - 1];
+      links.forEach(l => (l === cur ? l.setAttribute("aria-current", "location") : l.removeAttribute("aria-current")));
+    };
+    addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+    update();
+  }
   async function renderSale() {
     const c = await getConfig();
     if (!c.sale || !c.regularPrice) return;
-    const bar = $("#salebar");
-    bar.innerHTML = `<span class="pill accent">${esc(c.sale.name)}</span><span>Full weather forecast <strong>${priceText(c)}</strong> <s>${money(c.regularPrice)}</s>, one time per profile. Ends ${esc(saleEnds(c))}.</span>`;
-    bar.hidden = false;
+    const bar = $("#salebar"), off = Math.round((1 - c.price / c.regularPrice) * 100);
+    const star = (x, y, r) => `<path d="M${x} ${y - r}L${x + r * .22} ${y - r * .22}L${x + r} ${y}L${x + r * .22} ${y + r * .22}L${x} ${y + r}L${x - r * .22} ${y + r * .22}L${x - r} ${y}L${x - r * .22} ${y - r * .22}Z"/>`;
+    bar.innerHTML = `<svg class="sb-stars" viewBox="0 0 1100 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${[[500, 30, 13], [622, 150, 8], [452, 112, 7], [868, 24, 9], [1078, 92, 12], [14, 160, 9], [330, 20, 7]].map(v => star(...v)).join("")}</svg>
+      <div><h2 class="sb-name">${esc(c.sale.name)}</h2><p class="sb-what">Your full weather forecast and complete Destiny Matrix reading. One time, per profile.</p></div>
+      <div class="sb-price"><strong>${priceText(c)}</strong><span class="sb-was"><s>${money(c.regularPrice)}</s><span class="sb-save">Save ${off}%</span></span></div>
+      <div class="sb-act"><button type="button" class="sb-btn" id="sbGo">Get my forecast</button><span class="sb-count" id="sbCount"></span></div>`;
+    const toOffer = () => { goTo("calSec"); setTimeout(() => $("#buyBtn")?.focus({ preventScroll: true }), 600); };
+    $("#sbGo").addEventListener("click", toOffer);
+    const tb = $("#tbSale"); tb.textContent = `Forecast ${priceText(c)}`; tb.hidden = false; tb.addEventListener("click", toOffer);
+    // real time left until the sale ends; the banner goes away by itself when it does
+    const tick = () => {
+      const m = Math.floor((Date.parse(c.sale.endsAt) - Date.now()) / 60000);
+      if (m < 0) { bar.hidden = tb.hidden = true; clearInterval(timer); return; }
+      const d = Math.floor(m / 1440), h = Math.floor(m / 60) % 24;
+      $("#sbCount").textContent = `Ends ${saleEnds(c)} · ${d ? `${d}d ${h}h` : `${h}h ${m % 60}m`} left`;
+    };
+    const timer = setInterval(tick, 30000);
+    bar.hidden = false; tick();
     $("#priceLine").innerHTML = `<s>${money(c.regularPrice)}</s> ${priceText(c)} one time, per profile (${esc(c.sale.name)} through ${esc(saleEnds(c))})`;
   }
 
@@ -948,6 +984,7 @@
     if (saved && saved.date && !saved.sample && !getProfiles().length) { try { if (resolve({ ...saved })) saveProfile(saved); } catch (e) {} }
     handleBackupLink();
     renderProfiles();
+    initToolbar();
     renderSale();
     const claimed = await handleReturn();
     const start = claimed || (saved && saved.date ? saved : { ...SAMPLE });
