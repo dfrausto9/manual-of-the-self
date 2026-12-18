@@ -7,13 +7,15 @@
  * Payments: Stripe Checkout or PayPal, one-time. Stripe is the record of purchases, so no database is needed:
  *   - each Checkout Session carries a chart_hash (an HMAC of the birth chart, not the birth data itself)
  *   - after payment, /api/claim checks the session with Stripe and issues an unlock token
+ *     (9 months of forecast from the day of purchase; see shared/unlock.js)
  *   - PayPal orders carry the same chart_hash as custom_id; /api/paypal/capture checks the order with PayPal,
  *     records the purchase in Stripe as a customer (email + chart_hash) and issues the unlock token
  *   - /api/restore finds earlier purchases (Stripe sessions or PayPal records) by email + chart
  *
  * Environment (Render > Environment):
  *   STRIPE_SECRET_KEY   sk_test_... while testing, sk_live_... to take real payments
- *   UNLOCK_SECRET       optional; random string used to sign unlock tokens (falls back to one derived from the Stripe key)
+ *   UNLOCK_SECRET       optional; signs unlock tokens and purchase records (falls back to one derived from the Stripe key,
+ *                       so without it, changing the Stripe key locks out everyone who has bought)
  *   PRICE_CENTS         optional; default 900 ($9.00)
  *   SALE_PRICE_CENTS    optional sale price (default 499 = $4.99); set to 0 to turn the sale off
  *   SALE_STARTS / SALE_ENDS  optional ISO times for the sale window (default: now until Dec 1 2026 00:00 Pacific)
@@ -71,7 +73,8 @@ app.use(express.json({ limit: "4kb" }));
 
 // ---------------- helpers ----------------
 const hmac = s => crypto.createHmac("sha256", SECRET).update(s).digest("base64url");
-const tokenFor = key => hmac("unlock:" + key);
+const { makeUnlocks, PLAN } = require("./shared/unlock.js");
+const UNLOCKS = makeUnlocks(hmac);
 const chartHash = key => hmac("chart:" + key).slice(0, 32);
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
@@ -93,9 +96,9 @@ function chartFrom(inp) {
   const [y, m, d] = inp.date.split("-").map(Number), [hh, mm] = inp.time.split(":").map(Number);
   return ENGINE.chart(ENGINE.zonedToUtc(y, m, d, hh, mm, inp.tz), inp.lat, inp.lon, !inp.noTime);
 }
-function forecastFor(c, months) {
+function forecastFor(c, months, until) {
   const start = new Date(); start.setUTCHours(0, 0, 0, 0);
-  const cal = forecast.transitCalendar(c, start, months);
+  const cal = forecast.transitCalendar(c, start, months, until);
   for (const e of cal.events) e.depth = DEPTH.depthFor(e, c, DEPTH.phaseOf(e, start));
   return { start, end: cal.end, events: cal.events, sky: forecast.skyEvents(c, start, cal.end) };
 }
@@ -161,10 +164,10 @@ app.post("/api/checkout", limit(10), async (req, res) => {
       mode: "payment",
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: priceNow(), product_data: {
         name: PRODUCT_NAME + saleLabel(),
-        description: "Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast updates every time you return.",
+        description: "Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast covers 9 months from today; the Destiny Matrix reading stays unlocked. One payment, no renewal.",
       } } }],
-      metadata: { chart_hash: chartHash(key), product: PRODUCT },
-      payment_intent_data: { metadata: { chart_hash: chartHash(key), product: PRODUCT } },
+      metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: PLAN },
+      payment_intent_data: { metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: PLAN } },
       allow_promotion_codes: true,
       custom_text: { submit: { message: `Delivered instantly on the Manual of the Self site. All sales are final. Questions or problems with your purchase: ${SUPPORT_EMAIL}` } },
       success_url: `${origin(req)}/?paid={CHECKOUT_SESSION_ID}`,
@@ -189,7 +192,7 @@ app.post("/api/claim", limit(20), async (req, res) => {
     const key = ENGINE.chartKey(inp);
     if (!s.metadata || !safeEqual(s.metadata.chart_hash, chartHash(key)))
       return res.status(409).json({ error: "This purchase was for a different chart. Re-enter the birth details you bought it for." });
-    res.json({ token: tokenFor(key), email: s.customer_details?.email || null, amount: s.amount_total ?? null, ref: s.id });
+    res.json({ token: UNLOCKS.tokenFor(key, { plan: s.metadata.plan, at: s.created * 1000 }), email: s.customer_details?.email || null, amount: s.amount_total ?? null, ref: s.id });
   } catch (e) {
     console.error("claim failed:", e.message);
     res.status(502).json({ error: "Couldn't confirm the payment. Please refresh to try again." });
@@ -205,13 +208,14 @@ app.post("/api/restore", limit(10), async (req, res) => {
   const want = chartHash(ENGINE.chartKey(inp));
   try {
     const list = await stripe.checkout.sessions.list({ customer_details: { email }, status: "complete", limit: 100 });
-    let hit = list.data.find(s => s.payment_status === "paid" && s.metadata && safeEqual(s.metadata.chart_hash, want));
-    if (!hit && PAYPAL.on) {
+    const bought = list.data.filter(s => s.payment_status === "paid" && s.metadata && safeEqual(s.metadata.chart_hash, want));
+    if (PAYPAL.on) {
       const people = await stripe.customers.list({ email, limit: 100 });
-      hit = people.data.find(c => c.metadata && c.metadata.source === "paypal" && safeEqual(c.metadata.chart_hash || "", want));
+      bought.push(...people.data.filter(c => c.metadata && c.metadata.source === "paypal" && safeEqual(c.metadata.chart_hash || "", want)));
     }
+    const hit = UNLOCKS.best(bought.map(x => ({ plan: x.metadata.plan, at: x.created * 1000 })));
     if (!hit) return res.status(404).json({ error: "No purchase found for that email and these birth details." });
-    res.json({ token: tokenFor(ENGINE.chartKey(inp)) });
+    res.json({ token: UNLOCKS.tokenFor(ENGINE.chartKey(inp), hit) });
   } catch (e) {
     console.error("restore failed:", e.message);
     res.status(502).json({ error: "Couldn't check purchases right now. Please try again." });
@@ -251,7 +255,7 @@ app.post("/api/paypal/order", limit(10), async (req, res) => {
     const r = await paypal("POST", "/v2/checkout/orders", {
       intent: "CAPTURE",
       purchase_units: [{
-        custom_id: chartHash(ENGINE.chartKey(inp)),
+        custom_id: `${chartHash(ENGINE.chartKey(inp))}:${PLAN}`,   // orders from before the 9-month plan have no ":m9"
         description: (PRODUCT_NAME + saleLabel()).slice(0, 127),
         amount: { currency_code: "USD", value: (priceNow() / 100).toFixed(2) },
       }],
@@ -286,7 +290,8 @@ app.post("/api/paypal/capture", limit(20), async (req, res) => {
     if (r.data.status !== "COMPLETED" || !cap || cap.status !== "COMPLETED" || cap.amount?.currency_code !== "USD")
       return res.status(402).json({ error: "This PayPal payment hasn't completed." });
     const key = ENGINE.chartKey(inp), hash = chartHash(key);
-    if (!safeEqual(unit.custom_id || cap.custom_id || "", hash))
+    const [boughtHash, plan] = String(unit.custom_id || cap.custom_id || "").split(":");
+    if (!safeEqual(boughtHash, hash))
       return res.status(409).json({ error: "This purchase was for a different chart. Re-enter the birth details you bought it for." });
     const email = (r.data.payer?.email_address || "").toLowerCase() || null;
     // Keep Stripe as the one record of purchases, so Restore works for PayPal buyers too
@@ -297,11 +302,12 @@ app.post("/api/paypal/capture", limit(20), async (req, res) => {
           await stripe.customers.create({
             email, name: [r.data.payer?.name?.given_name, r.data.payer?.name?.surname].filter(Boolean).join(" ") || undefined,
             description: `PayPal purchase: ${PRODUCT_NAME} (${cap.amount.value} USD)`,
-            metadata: { source: "paypal", paypal_order: id, paypal_capture: cap.id || "", chart_hash: hash, product: PRODUCT },
+            metadata: { source: "paypal", paypal_order: id, paypal_capture: cap.id || "", chart_hash: hash, product: PRODUCT, ...(plan ? { plan } : {}) },
           });
       }
     } catch (e) { console.error("paypal record failed (buyer still unlocked):", e.message); }
-    res.json({ token: tokenFor(key), email, amount: Math.round(parseFloat(cap.amount.value) * 100) || null, ref: id });
+    const at = Date.parse(cap.create_time) || Date.now();
+    res.json({ token: UNLOCKS.tokenFor(key, { plan, at }), email, amount: Math.round(parseFloat(cap.amount.value) * 100) || null, ref: id });
   } catch (e) {
     console.error("paypal capture failed:", e.message);
     res.status(502).json({ error: "Couldn't confirm the PayPal payment. Please refresh and use Restore with your PayPal email." });
@@ -314,10 +320,11 @@ app.post("/api/forecast", limit(40), (req, res) => {
   const months = [3, 6, 9].includes(+req.body?.months) ? +req.body.months : 6;
   const key = ENGINE.chartKey(inp);
   const isSample = req.body?.token === "sample" && key === SAMPLE_KEY;   // the sample chart's forecast is free to preview
-  if (!isSample && !safeEqual(req.body?.token || "", tokenFor(key)))
-    return res.status(403).json({ error: "locked" });
+  const unlock = isSample ? { until: null, open: true } : UNLOCKS.check(req.body?.token, key);
+  if (!unlock) return res.status(403).json({ error: "locked" });
+  if (!unlock.open) return res.status(403).json({ error: "ended", until: unlock.until });
   const c = chartFrom(inp);
-  res.json({ ...forecastFor(c, months), now: nowNotes(c, true) });
+  res.json({ ...forecastFor(c, months, unlock.until && new Date(unlock.until + "T00:00:00Z")), now: nowNotes(c, true), until: unlock.until });
 });
 
 // The full Destiny Matrix reading: part of the same unlock as the forecast (one token per chart)
@@ -325,7 +332,7 @@ app.post("/api/matrix", limit(40), (req, res) => {
   const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
   const key = ENGINE.chartKey(inp);
   const isSample = req.body?.token === "sample" && key === SAMPLE_KEY;
-  if (!isSample && !safeEqual(req.body?.token || "", tokenFor(key)))
+  if (!isSample && !UNLOCKS.check(req.body?.token, key))   // stays open after the forecast's 9 months end
     return res.status(403).json({ error: "locked" });
   res.json(MATRIX_DEPTH.matrixReading(inp.date));
 });
@@ -352,4 +359,4 @@ const PORT = process.env.PORT || 3000;
 if (require.main === module) {
   app.listen(PORT, () => console.log(`Manual of the Self on :${PORT} | payments ${stripe ? (TEST_MODE ? "TEST mode" : "LIVE") : "off (no STRIPE_SECRET_KEY)"} | PayPal ${PAYPAL.on ? (PAYPAL.live ? "LIVE" : "sandbox") : "off"}`));
 }
-module.exports = { app, tokenFor, chartHash };
+module.exports = { app, UNLOCKS, chartHash };
