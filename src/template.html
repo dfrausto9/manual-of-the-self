@@ -241,6 +241,8 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
 #paypalBtns { width: 100%; max-width: 320px; min-height: 44px; }
 .restore .row input { flex: 1 1 200px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
 .ok { color: var(--flow); font-size: 13.5px; }
+.backup-note { display: grid; gap: 12px; margin-bottom: 18px; padding: 16px 18px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.backup-note h3 { margin: 0 0 4px; } .backup-note p { margin: 0; font-size: 14.5px; max-width: 70ch; } .backup-note p:empty { display: none; }
 .unlocked-note { font-size: 13px; color: var(--muted); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* city picker */
@@ -418,7 +420,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
       <p class="tagline">Your personal astrological manual, <em>stored right in your browser.</em></p>
       <p class="lede">Your birth chart read as a manual: what each part of you needs and how it works. Below it, the sky weather moving through your chart, with dates, so you can plan for it.</p>
       <p class="motto">You can't change the weather. You can prepare for it.</p>
-      <p class="pricing"><strong>Free:</strong> your full birth chart for anyone you like, saved in this browser with no account or password. <strong>Weather forecast + full Destiny Matrix reading:</strong> <span id="priceLine">$9 one time, per profile</span>.</p>
+      <p class="pricing"><strong>Free:</strong> your full birth chart for anyone you like, saved in this browser with no account or password. <strong>Weather forecast + full Destiny Matrix reading:</strong> <span id="priceLine">$9 for 9 months, per profile</span>.</p>
       <ul class="checks">
         <li>Free unlimited basic charts</li>
         <li>Saved privately in your browser</li>
@@ -464,7 +466,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
   <dialog class="profdlg" id="profDlg" aria-labelledby="profDlgTitle">
     <div class="in">
       <div class="top"><h3 id="profDlgTitle">Saved profiles</h3><button type="button" class="btn ghost sm" id="profClose">Done</button></div>
-      <p class="pnote">Every chart you read is saved here automatically, in this browser only. No account, no password. The free chart is always free; the weather forecast is a one-time unlock per profile.</p>
+      <p class="pnote">Every chart you read is saved here automatically, in this browser only. No account, no password. The free chart is always free; a weather forecast unlock covers one profile for 9 months.</p>
       <div class="proflist" id="proflist"></div>
       <div class="backup">
         <strong>Use your profiles on another device</strong>
@@ -583,7 +585,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
 
   <footer>
     <div class="policies">
-      <div><strong>All sales final</strong><span>The full forecast is delivered instantly, so purchases aren't refundable. Preview the sample chart's full forecast before you buy. If something goes wrong, like a payment that didn't unlock your forecast, email me and I'll fix it.</span></div>
+      <div><strong>All sales final</strong><span>Each purchase covers 9 months of forecast from the day you buy, and doesn't renew by itself. The full forecast is delivered instantly, so purchases aren't refundable. Preview the sample chart's full forecast before you buy. If something goes wrong, like a payment that didn't unlock your forecast, email me and I'll fix it.</span></div>
       <div><strong>Contact</strong><span>Questions or help with a purchase: <a href="mailto:tarotrightnow@gmail.com">tarotrightnow@gmail.com</a></span></div>
       <div><strong>Privacy</strong><span>The free chart is calculated in your browser. The full forecast and Destiny Matrix reading are calculated on our server; birth details are used for that calculation and not stored. Payments are handled by Stripe or PayPal, and your unlock is remembered in your browser. Google's ad tag uses cookies to tell us when a visit from a Google ad leads to a purchase; it gets the purchase amount, never your birth details.</span></div>
     </div>

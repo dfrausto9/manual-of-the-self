@@ -298,6 +298,11 @@
   const TOKENS = "manual-of-the-self.tokens", PENDING = "manual-of-the-self.pending";
   const getTokens = () => { try { return JSON.parse(localStorage.getItem(TOKENS) || "{}"); } catch (e) { return {}; } };
   const setToken = (k, t) => { try { const m = getTokens(); if (t) m[k] = t; else delete m[k]; localStorage.setItem(TOKENS, JSON.stringify(m)); } catch (e) {} renderProfiles(); };
+  // A 9-month unlock carries its last day ("m9.2027-09-30.…"); an earlier, rolling unlock has none.
+  const lastDayOf = t => (/^m9\.(\d{4}-\d{2}-\d{2})\./.exec(t || "") || [])[1] || null;
+  const isEnded = t => { const d = lastDayOf(t); return !!d && Date.now() >= Date.parse(d + "T00:00:00Z") + 1.5 * 86400000; };
+  const outlasts = (a, b) => !b || (!!lastDayOf(b) && (!lastDayOf(a) || lastDayOf(a) > lastDayOf(b)));
+  const dayText = d => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
   const birthOf = inp => ({ date: inp.date, time: inp.time, noTime: !!inp.noTime, lat: inp.lat, lon: inp.lon, tz: inp.tz });
   async function post(path, body) {
     const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -361,7 +366,7 @@
     const bar = $("#salebar"), off = Math.round((1 - c.price / c.regularPrice) * 100);
     const star = (x, y, r) => `<path d="M${x} ${y - r}L${x + r * .22} ${y - r * .22}L${x + r} ${y}L${x + r * .22} ${y + r * .22}L${x} ${y + r}L${x - r * .22} ${y + r * .22}L${x - r} ${y}L${x - r * .22} ${y - r * .22}Z"/>`;
     bar.innerHTML = `<svg class="sb-stars" viewBox="0 0 1100 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${[[500, 30, 13], [622, 150, 8], [452, 112, 7], [868, 24, 9], [1078, 92, 12], [14, 160, 9], [330, 20, 7]].map(v => star(...v)).join("")}</svg>
-      <div><h2 class="sb-name">${esc(c.sale.name)}</h2><p class="sb-what">${esc(c.sale.what || "Your full weather forecast and complete Destiny Matrix reading. One time, per profile.")}</p></div>
+      <div><h2 class="sb-name">${esc(c.sale.name)}</h2><p class="sb-what">${esc(c.sale.what || "Your full weather forecast and complete Destiny Matrix reading. One payment, 9 months, per profile.")}</p></div>
       <div class="sb-price"><strong>${priceText(c)}</strong><span class="sb-was"><s>${money(c.regularPrice)}</s><span class="sb-save">Save ${off}%</span></span></div>
       <div class="sb-act"><button type="button" class="sb-btn" id="sbGo">Get my forecast</button><span class="sb-count" id="sbCount"></span></div>`;
     const toOffer = () => { goTo("calSec"); setTimeout(() => $("#buyBtn")?.focus({ preventScroll: true }), 600); };
@@ -376,7 +381,7 @@
     };
     const timer = setInterval(tick, 30000);
     bar.hidden = false; tick();
-    $("#priceLine").innerHTML = `<s>${money(c.regularPrice)}</s> ${priceText(c)} one time, per profile (${esc(c.sale.name)} through ${esc(saleEnds(c))})`;
+    $("#priceLine").innerHTML = `<s>${money(c.regularPrice)}</s> ${priceText(c)} for 9 months, per profile (${esc(c.sale.name)} through ${esc(saleEnds(c))})`;
   }
 
   function showPaid(on) { $("#paid").hidden = !on; $("#segRow").hidden = !on; $("#locked").hidden = on; }
@@ -388,6 +393,14 @@
     state.cal = { events: d.events, start: D(d.start), end: D(d.end) }; state.sky = d.sky;
   }
 
+  // Offer only the lengths that still fit in what's left of a 9-month unlock
+  function fitLengths(until) {
+    document.querySelectorAll(".seg button").forEach(b => {
+      const shorter = new Date(); shorter.setMonth(shorter.getMonth() + (+b.dataset.m - 3));
+      b.hidden = !!until && +b.dataset.m > 3 && shorter >= new Date(until + "T00:00:00Z");
+    });
+  }
+
   let seq = 0;
   async function loadForecast() {
     const inp = state.input, key = E.chartKey(inp), mine = ++seq;
@@ -395,32 +408,58 @@
     loadMatrix(token);
     state.selectedEvent = null; $("#tlDetail").innerHTML = "";
     if (state.nowNotes) { state.nowNotes = null; renderNow(); }
+    let ended = null;
     if (token) {
       try {
         const r = await post("/api/forecast", { birth: birthOf(inp), months: state.months, token });
         if (mine !== seq) return;
         if (r.ok) {
           state.nowNotes = r.data.now || null; renderNow();
-          hydrate(r.data); showPaid(true); renderPaidNote(); renderTimeline(); renderChapters(); renderMayaAhead(); return;
+          hydrate(r.data); showPaid(true); fitLengths(r.data.until); renderPaidNote(r.data.until); renderTimeline(); renderChapters(); renderMayaAhead(); return;
         }
-        if (r.status === 403 && !inp.sample) setToken(key, null);
+        if (r.status === 403 && r.data.error === "ended") ended = r.data.until;   // keep the unlock: it still opens the Destiny Matrix reading
+        else if (r.status === 403 && !inp.sample) setToken(key, null);
       } catch (e) { if (mine !== seq) return; }
     }
-    showPaid(false); renderLocked(mine);
+    showPaid(false); renderLocked(mine, ended);
   }
 
-  async function renderPaidNote() {
+  async function renderPaidNote(until) {
     let el = $("#paidNote");
     if (!el) { el = document.createElement("div"); el.id = "paidNote"; el.className = "unlocked-note"; $("#paid").prepend(el); }
     if (state.input.sample) {
       const cfg = await getConfig();
       el.innerHTML = `<span class="pill accent">Sample</span><span>This is the full forecast for the sample chart, so you can see what's included. Enter your birth details above to unlock your own${cfg.price ? ` for ${priceText(cfg)}` : ""}.</span>`;
     } else {
-      el.innerHTML = `<span class="pill flow">Unlocked</span><span>Full forecast unlocked for this chart. Come back any time; it moves forward with the sky.</span>`;
+      el.innerHTML = `<span class="pill flow">Unlocked</span><span>${until ? `Your forecast runs through <strong>${esc(dayText(until))}</strong>. Come back any time until then. Your Destiny Matrix reading stays unlocked after that.` : "Full forecast unlocked for this chart. Come back any time; it moves forward with the sky."}</span>`;
     }
+    renderBackupNote();
   }
 
-  async function renderLocked(mine) {
+  // After a purchase: ask the buyer to save a backup, until they do or say no thanks
+  const BACKUP_DUE = "manual-of-the-self.backup-due";
+  const backupDue = on => { try { if (on) localStorage.setItem(BACKUP_DUE, "1"); else localStorage.removeItem(BACKUP_DUE); } catch (e) {} };
+  function renderBackupNote() {
+    let el = $("#backupNote"), due = false;
+    try { due = localStorage.getItem(BACKUP_DUE) === "1"; } catch (e) {}
+    if (!due || state.input.sample) { if (el) el.remove(); return; }
+    if (el) return;
+    el = document.createElement("div"); el.id = "backupNote"; el.className = "backup-note";
+    el.innerHTML = `<div><h3>Save your backup link</h3><p>Your forecast is saved in this browser only. Keep a backup link somewhere safe, like a note or an email to yourself, so you can open it on another device or if this browser's data is cleared. Keep it private, like a key.</p></div>
+      <div class="row"><button type="button" class="btn sm" data-b="copy">Copy backup link</button><button type="button" class="btn ghost sm" data-b="file">Download backup file</button><button type="button" class="linkbtn" data-b="no">No thanks</button></div>
+      <p class="fine" role="status"></p>`;
+    el.addEventListener("click", async e => {
+      const b = e.target.closest("[data-b]"); if (!b) return;
+      if (b.dataset.b === "no") { backupDue(false); el.remove(); return; }
+      if (b.dataset.b === "copy") await copyBackup(); else downloadBackup();
+      backupDue(false);
+      el.querySelector("[role=status]").textContent = b.dataset.b === "copy" ? "Copied. Paste it somewhere safe." : "Downloaded. Keep the file somewhere safe.";
+      el.querySelector("[data-b=no]").textContent = "Done";
+    });
+    $("#paidNote").after(el);
+  }
+
+  async function renderLocked(mine, ended) {
     const box = $("#locked"), cfg = await getConfig();
     if (mine !== seq) return;
     if (cfg.offline) {
@@ -445,17 +484,18 @@
     box.innerHTML = `
       <div class="peek" aria-hidden="true"><span class="lines"></span>${ghosts}${stamp}</div>
       <div class="offer">
-        <h3>Your sky weather, dated</h3>
+        <h3>${ended ? "Ready for your next 9 months?" : "Your sky weather, dated"}</h3>
+        ${ended ? `<p>Your last forecast ran through ${esc(dayText(ended))}. Your Destiny Matrix reading is still unlocked below.</p>` : ""}
         ${hl ? `<p>${hl}</p>` : ""}
         <ul>
           <li>A calendar of every slow-planet transit to your chart, 3, 6 or 9 months ahead</li>
           <li>Peak days, retrogrades, eclipses and New and Full Moons</li>
           <li>A story and preparation notes for each chapter</li>
           <li>Your full Destiny Matrix reading: talents, karmic tail, money, love, family lines and life purposes</li>
-          <li>One payment, kept forever for this chart: it moves forward every time you come back</li>
+          <li>One payment for 9 months from the day you buy. It doesn't renew by itself, and your Destiny Matrix reading stays unlocked for good</li>
         </ul>
         ${cfg.sale ? `<span class="pill accent" style="justify-self:start">${esc(cfg.sale.name)} · ends ${esc(saleEnds(cfg))}</span>` : ""}
-        <div class="price">${priceHtml(cfg)}<small>one time</small></div>
+        <div class="price">${priceHtml(cfg)}<small>for 9 months · one payment</small></div>
         <div class="row">${buy}</div>
         ${cfg.payments ? `<span class="fine">All sales final; the forecast is delivered instantly. Questions: <a href="mailto:${esc(cfg.support || "tarotrightnow@gmail.com")}">${esc(cfg.support || "tarotrightnow@gmail.com")}</a></span>` : ""}
         <button type="button" class="linkbtn" id="seeSample" style="justify-self:start">See a full example on the sample chart</button>
@@ -524,6 +564,7 @@
         if (r.ok) {
           setToken(E.chartKey(buying), r.data.token);
           try { localStorage.removeItem(PENDING); localStorage.setItem(STORE, JSON.stringify(buying)); } catch (e) {}
+          backupDue(true);
           notice("Thank you. Your full forecast is unlocked below.", true);
           trackPurchase(r.data);
           loadForecast();
@@ -839,11 +880,11 @@
   function renderProfiles() {
     const bar = $("#profbar"); if (!bar) return;
     const list = getProfiles(), tokens = getTokens(), cur = state.input && !state.input.sample ? E.chartKey(state.input) : null;
-    $("#profchips").innerHTML = list.length ? list.map((p, i) => `<button type="button" class="profchip" data-k="${esc(p.key)}" aria-current="${p.key === cur}">${esc(profName(p, i))}<span class="st${tokens[p.key] ? " on" : ""}">${tokens[p.key] ? "forecast ✓" : "free"}</span></button>`).join("")
+    $("#profchips").innerHTML = list.length ? list.map((p, i) => `<button type="button" class="profchip" data-k="${esc(p.key)}" aria-current="${p.key === cur}">${esc(profName(p, i))}<span class="st${tokens[p.key] && !isEnded(tokens[p.key]) ? " on" : ""}">${!tokens[p.key] ? "free" : isEnded(tokens[p.key]) ? "forecast ended" : "forecast ✓"}</span></button>`).join("")
       : `<span class="hint">Read a chart above and it's saved here, free. No account needed.</span>`;
     $("#profManage").hidden = !list.length;
     $("#proflist").innerHTML = list.map((p, i) => `<div class="profrow" aria-current="${p.key === cur}">
-        <span class="nm">${esc(profName(p, i))} <span class="pill ${tokens[p.key] ? "flow" : ""}">${tokens[p.key] ? "Forecast unlocked" : "Free chart"}</span></span>
+        <span class="nm">${esc(profName(p, i))} <span class="pill ${tokens[p.key] && !isEnded(tokens[p.key]) ? "flow" : ""}">${!tokens[p.key] ? "Free chart" : isEnded(tokens[p.key]) ? "Forecast ended" : lastDayOf(tokens[p.key]) ? `Forecast through ${esc(dayText(lastDayOf(tokens[p.key])))}` : "Forecast unlocked"}</span></span>
         <span class="meta">${esc(bornText(p))}</span>
         <span class="acts"><button type="button" class="btn sm" data-open="${esc(p.key)}">Open</button><button type="button" class="btn ghost sm" data-ren="${esc(p.key)}">Rename</button><button type="button" class="btn ghost sm" data-del="${esc(p.key)}" aria-label="Delete ${esc(profName(p, i))}">Delete</button></span>
       </div>`).join("") || `<p class="pnote">No saved profiles yet.</p>`;
@@ -892,21 +933,23 @@
       if (!list.some(x => x.key === p.key)) { list.push(p); added++; }
     }
     setProfiles(list);
-    for (const [k, v] of Object.entries(data.tokens || {})) if (typeof v === "string" && !getTokens()[k]) setToken(k, v);
+    for (const [k, v] of Object.entries(data.tokens || {})) if (typeof v === "string" && outlasts(v, getTokens()[k])) setToken(k, v);
     renderProfiles();
     return added;
   }
-  $("#profCopy").addEventListener("click", async () => {
+  async function copyBackup() {
     const url = `${location.origin}${location.pathname}#backup=${b64.enc(JSON.stringify(backupData()))}`;
     try { await navigator.clipboard.writeText(url); $("#profMsg").textContent = "Backup link copied. Open it on your other device."; }
     catch (e) { prompt("Copy your backup link:", url); }
-  });
-  $("#profDownload").addEventListener("click", () => {
+  }
+  $("#profCopy").addEventListener("click", copyBackup);
+  function downloadBackup() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([JSON.stringify(backupData(), null, 2)], { type: "application/json" }));
     a.download = `manual-of-the-self-profiles-${new Date().toISOString().slice(0, 10)}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  });
+  }
+  $("#profDownload").addEventListener("click", downloadBackup);
   $("#profImport").addEventListener("change", async e => {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
     try { const n = importData(JSON.parse(await f.text())); $("#profMsg").textContent = n ? `Added ${n} profile${n > 1 ? "s" : ""}.` : "Those profiles are already saved here."; }
@@ -939,6 +982,7 @@
       if (r.ok) {
         setToken(E.chartKey(pending), r.data.token);
         try { localStorage.removeItem(PENDING); localStorage.setItem(STORE, JSON.stringify(pending)); } catch (e) {}
+        backupDue(true);
         notice("Thank you. Your full forecast is unlocked below.", true);
         trackPurchase(r.data);
       } else notice(r.data.error || "Couldn't confirm the payment. Refresh to try again.", false);

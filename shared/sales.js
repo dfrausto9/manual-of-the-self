@@ -6,7 +6,7 @@
 const SCHEDULED = [
   {
     name: "New year, new beginnings",
-    what: "Start the year with your full weather forecast, up to 9 months ahead, and your complete Destiny Matrix reading. One time, per profile.",
+    what: "Start the year with your full weather forecast, up to 9 months ahead, and your complete Destiny Matrix reading. One payment, per profile.",
     cents: 399,
     starts: Date.parse("2026-12-30T00:00:00-08:00"),   // midnight Pacific
     ends: Date.parse("2027-01-02T00:00:00-08:00"),     // through the end of Jan 1 Pacific

@@ -3,7 +3,7 @@
 Your birth chart read as a manual of the self, plus a dated forecast of the "sky weather" moving through it.
 
 - **Free:** how-to-read guide, big three, interactive chart wheel, the manual (every planet), inner aspects, today's sky weather, your Maya day, and your Destiny Matrix chart with three core readings. Calculated in the visitor's browser.
-- **Paid ($9 one time, per chart):** weather calendar and chapters ahead for 3, 6 or 9 months, plus the full Destiny Matrix reading (talents, karmic tail, money, love, family lines, life purposes by age). Calculated on the server and only returned with an unlock token.
+- **Paid ($9 one time, per chart):** weather calendar and chapters ahead for 9 months from the day of purchase, viewed 3, 6 or 9 months at a time, plus the full Destiny Matrix reading (talents, karmic tail, money, love, family lines, life purposes by age). The Destiny Matrix reading stays unlocked after the 9 months. Calculated on the server and only returned with an unlock token. Purchases made before the 9-month plan keep a forecast that rolls forward, as they were promised (`shared/unlock.js`).
 - The sample chart's full forecast and Destiny Matrix reading are open as a demo.
 
 ## How payments work
@@ -14,7 +14,7 @@ Stripe Checkout (cards, wallets) plus an optional PayPal button, no database. Ea
 - Start command: `npm start`
 - Environment:
   - `STRIPE_SECRET_KEY` — `sk_test_...` while testing, `sk_live_...` for real sales. Without it the site runs with purchases off.
-  - `UNLOCK_SECRET` — optional random string for signing unlock tokens. If set, never change it (existing tokens would stop working; buyers can still restore).
+  - `UNLOCK_SECRET` — optional random string that signs unlock tokens and purchase records. If set, never change it. If it isn't set, one is derived from `STRIPE_SECRET_KEY`, so **don't change the Stripe key either**: every buyer would be locked out, and Restore wouldn't find their purchase.
   - `PRICE_CENTS` — optional, default `900`.
   - `SALE_PRICE_CENTS`, `SALE_STARTS`, `SALE_ENDS`, `SALE_NAME` — optional, one sale set by hand.
   - `SCHEDULED_SALES` — optional, `off` turns off the dated sales listed in `shared/sales.js`. Those start and end by themselves.
