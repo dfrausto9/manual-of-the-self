@@ -298,8 +298,8 @@
   const TOKENS = "manual-of-the-self.tokens", PENDING = "manual-of-the-self.pending";
   const getTokens = () => { try { return JSON.parse(localStorage.getItem(TOKENS) || "{}"); } catch (e) { return {}; } };
   const setToken = (k, t) => { try { const m = getTokens(); if (t) m[k] = t; else delete m[k]; localStorage.setItem(TOKENS, JSON.stringify(m)); } catch (e) {} renderProfiles(); };
-  // A 9-month unlock carries its last day ("m9.2027-09-30.…"); an earlier, rolling unlock has none.
-  const lastDayOf = t => (/^m9\.(\d{4}-\d{2}-\d{2})\./.exec(t || "") || [])[1] || null;
+  // A 9-month or 2-year unlock carries its last day ("m9.2027-09-30.…"); an earlier, rolling unlock has none.
+  const lastDayOf = t => (/^(?:m9|y2)\.(\d{4}-\d{2}-\d{2})\./.exec(t || "") || [])[1] || null;
   const isEnded = t => { const d = lastDayOf(t); return !!d && Date.now() >= Date.parse(d + "T00:00:00Z") + 1.5 * 86400000; };
   const outlasts = (a, b) => !b || (!!lastDayOf(b) && (!lastDayOf(a) || lastDayOf(a) > lastDayOf(b)));
   const dayText = d => new Date(d + "T00:00:00Z").toLocaleDateString(undefined, { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
@@ -393,7 +393,7 @@
     state.cal = { events: d.events, start: D(d.start), end: D(d.end) }; state.sky = d.sky;
   }
 
-  // Offer only the lengths that still fit in what's left of a 9-month unlock
+  // Offer only the lengths that still fit in what's left of an unlock
   function fitLengths(until) {
     document.querySelectorAll(".seg button").forEach(b => {
       const shorter = new Date(); shorter.setMonth(shorter.getMonth() + (+b.dataset.m - 3));
@@ -401,6 +401,7 @@
     });
   }
 
+  let plan = "m9";   // what the buyer has picked: 9 months or 2 years
   let seq = 0;
   async function loadForecast() {
     const inp = state.input, key = E.chartKey(inp), mine = ++seq;
@@ -477,14 +478,17 @@
       ghosts += `<span class="ghost ${tones[i % 3]}" style="top:${18 + i * 22}px; left:${l}%; width:${w}%"></span>`; }
     const hl = t && t.headline ? `The biggest: <strong>${P[t.headline.transit].name} ${t.headline.key} your ${P[t.headline.natal].name}</strong>.` : "";
     const stamp = t ? `<div class="stamp"><b>${t.chapters}</b><span>chapters in your next 9 months · ${t.peaks} exact peak dates${t.eclipses ? ` · ${t.eclipses} eclipse${t.eclipses > 1 ? "s" : ""}` : ""}</span></div>` : "";
+    if (!cfg.twoYearPrice) plan = "m9";
+    const buyText = () => (plan === "y2" ? `Unlock 2 years · ${money(cfg.twoYearPrice)}` : `Unlock 9 months · ${priceText(cfg)}`);
+    const choice = (id, name, price, note) => `<label class="plan"><input type="radio" name="plan" value="${id}"${plan === id ? " checked" : ""}><span><strong>${name}</strong><small>${note}</small></span><span class="price">${price}</span></label>`;
     const buy = cfg.payments
-      ? `<button type="button" class="btn" id="buyBtn">Unlock my forecast · ${priceText(cfg)}</button>${cfg.testMode ? `<span class="fine">Test mode: no real charges. Use card 4242 4242 4242 4242, any future date, any CVC.</span>` : ""}`
+      ? `<button type="button" class="btn" id="buyBtn">${buyText()}</button>${cfg.testMode ? `<span class="fine">Test mode: no real charges. Use card 4242 4242 4242 4242, any future date, any CVC.</span>` : ""}`
         + (cfg.paypal ? `</div><div class="paypal-row"><span class="fine">or pay with PayPal${cfg.paypal.sandbox ? " (sandbox: sign in with a PayPal sandbox buyer account)" : ""}</span><div id="paypalBtns"></div>` : "")
       : `<p class="fine">Purchases open soon. Meanwhile, look at the sample chart's full forecast to see what's included.</p>`;
     box.innerHTML = `
       <div class="peek" aria-hidden="true"><span class="lines"></span>${ghosts}${stamp}</div>
       <div class="offer">
-        <h3>${ended ? "Ready for your next 9 months?" : "Your sky weather, dated"}</h3>
+        <h3>${ended ? "Ready for your next forecast?" : "Your sky weather, dated"}</h3>
         ${ended ? `<p>Your last forecast ran through ${esc(dayText(ended))}. Your Destiny Matrix reading is still unlocked below.</p>` : ""}
         ${hl ? `<p>${hl}</p>` : ""}
         <ul>
@@ -492,10 +496,12 @@
           <li>Peak days, retrogrades, eclipses and New and Full Moons</li>
           <li>A story and preparation notes for each chapter</li>
           <li>Your full Destiny Matrix reading: talents, karmic tail, money, love, family lines and life purposes</li>
-          <li>One payment for 9 months from the day you buy. It doesn't renew by itself, and your Destiny Matrix reading stays unlocked for good</li>
+          <li>One payment, starting the day you buy. It doesn't renew by itself, and your Destiny Matrix reading stays unlocked for good</li>
         </ul>
         ${cfg.sale ? `<span class="pill accent" style="justify-self:start">${esc(cfg.sale.name)} · ends ${esc(saleEnds(cfg))}</span>` : ""}
-        <div class="price">${priceHtml(cfg)}<small>for 9 months · one payment</small></div>
+        ${cfg.payments && cfg.twoYearPrice
+          ? `<fieldset class="plans"><legend class="sr">How long</legend>${choice("m9", "9 months", priceHtml(cfg), "One payment")}${choice("y2", "2 years", money(cfg.twoYearPrice), "One payment. Keeps moving forward, up to 9 months ahead at a time")}</fieldset>`
+          : `<div class="price">${priceHtml(cfg)}<small>for 9 months · one payment</small></div>`}
         <div class="row">${buy}</div>
         ${cfg.payments ? `<span class="fine">All sales final; the forecast is delivered instantly. Questions: <a href="mailto:${esc(cfg.support || "tarotrightnow@gmail.com")}">${esc(cfg.support || "tarotrightnow@gmail.com")}</a></span>` : ""}
         <button type="button" class="linkbtn" id="seeSample" style="justify-self:start">See a full example on the sample chart</button>
@@ -508,11 +514,12 @@
       </div>`;
     $("#seeSample").addEventListener("click", () => { fillForm(SAMPLE); load({ ...SAMPLE }); $("#calSec").scrollIntoView({ block: "start" }); });
     const buyBtn = $("#buyBtn");
+    box.querySelectorAll("[name=plan]").forEach(r => r.addEventListener("change", () => { plan = r.value; buyBtn.textContent = buyText(); }));
     if (buyBtn) buyBtn.addEventListener("click", async () => {
       buyBtn.disabled = true; $("#buyErr").textContent = "";
       try { localStorage.setItem(PENDING, JSON.stringify(state.input)); } catch (e) {}
       try {
-        const r = await post("/api/checkout", { birth: birthOf(state.input) });
+        const r = await post("/api/checkout", { birth: birthOf(state.input), plan });
         if (r.ok && r.data.url) { location.assign(r.data.url); return; }
         $("#buyErr").textContent = r.data.error || "Couldn't start checkout. Please try again.";
       } catch (e) { $("#buyErr").textContent = "Couldn't reach the server. Check your connection and try again."; }
@@ -555,7 +562,7 @@
         $("#buyErr").textContent = "";
         buying = { ...state.input };
         try { localStorage.setItem(PENDING, JSON.stringify(buying)); } catch (e) {}
-        const r = await post("/api/paypal/order", { birth: birthOf(buying) });
+        const r = await post("/api/paypal/order", { birth: birthOf(buying), plan });
         if (!r.ok || !r.data.id) throw new Error(r.data.error || "Couldn't start PayPal. Please try again.");
         return r.data.id;
       },
