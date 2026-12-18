@@ -16,6 +16,8 @@ Stripe Checkout (cards, wallets) plus an optional PayPal button, no database. Ea
   - `STRIPE_SECRET_KEY` — `sk_test_...` while testing, `sk_live_...` for real sales. Without it the site runs with purchases off.
   - `UNLOCK_SECRET` — optional random string for signing unlock tokens. If set, never change it (existing tokens would stop working; buyers can still restore).
   - `PRICE_CENTS` — optional, default `900`.
+  - `SALE_PRICE_CENTS`, `SALE_STARTS`, `SALE_ENDS`, `SALE_NAME` — optional, one sale set by hand.
+  - `SCHEDULED_SALES` — optional, `off` turns off the dated sales listed in `shared/sales.js`. Those start and end by themselves.
   - `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` — optional, from a PayPal REST app (developer.paypal.com → Apps & Credentials). With both set, a PayPal button shows next to card checkout.
   - `PAYPAL_ENV` — `sandbox` (default) while testing, `live` for real payments. Use the matching app's ID and secret.
 

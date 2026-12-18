@@ -18,6 +18,7 @@
  *   SALE_PRICE_CENTS    optional sale price (default 499 = $4.99); set to 0 to turn the sale off
  *   SALE_STARTS / SALE_ENDS  optional ISO times for the sale window (default: now until Dec 1 2026 00:00 Pacific)
  *   SALE_NAME           optional label shown on the site (default "Black Friday special")
+ *   SCHEDULED_SALES     optional; "off" turns off the dated sales listed in shared/sales.js
  *   SUPPORT_EMAIL       optional; shown to buyers (default tarotrightnow@gmail.com)
  *   PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET  optional; from a PayPal REST app. Both set = PayPal button shown
  *   PAYPAL_ENV          "sandbox" (default) while testing, "live" for real payments
@@ -38,15 +39,12 @@ const stripe = STRIPE_KEY ? require("stripe")(STRIPE_KEY) : null;
 const SECRET = (process.env.UNLOCK_SECRET || "").trim() ||
   (STRIPE_KEY ? crypto.createHash("sha256").update("manual-of-the-self:" + STRIPE_KEY).digest("hex") : "dev-only-secret");
 const PRICE_CENTS = parseInt(process.env.PRICE_CENTS || "900", 10);
-// Time-boxed sale: the price drops between SALE_STARTS and SALE_ENDS and goes back by itself afterwards
-const SALE = {
-  cents: parseInt(process.env.SALE_PRICE_CENTS ?? "499", 10),
-  starts: Date.parse(process.env.SALE_STARTS || "2026-11-01T00:00:00Z"),
-  ends: Date.parse(process.env.SALE_ENDS || "2026-12-01T08:00:00Z"),   // midnight Pacific, after Cyber Monday (Nov 30)
-  name: (process.env.SALE_NAME || "Black Friday special").trim(),
-};
-const saleOn = (now = Date.now()) => SALE.cents > 0 && SALE.cents < PRICE_CENTS && now >= SALE.starts && now < SALE.ends;
-const priceNow = () => (saleOn() ? SALE.cents : PRICE_CENTS);
+// Time-boxed sales: see shared/sales.js
+const { salesFrom, currentSale } = require("./shared/sales.js");
+const SALES = salesFrom(process.env);
+const saleNow = () => currentSale(SALES, PRICE_CENTS);
+const priceNow = () => saleNow()?.cents ?? PRICE_CENTS;
+const saleLabel = () => { const s = saleNow(); return s ? ` (${s.name})` : ""; };
 const SUPPORT_EMAIL = (process.env.SUPPORT_EMAIL || "tarotrightnow@gmail.com").trim();
 const TEST_MODE = STRIPE_KEY.startsWith("sk_test_");
 const PAYPAL = {
@@ -128,9 +126,10 @@ setInterval(() => { const now = Date.now(); for (const hits of limiters) for (co
 
 // ---------------- API ----------------
 app.get("/api/config", (req, res) => {
-  res.json({ payments: !!stripe, testMode: TEST_MODE, price: priceNow(), regularPrice: PRICE_CENTS, currency: "usd", support: SUPPORT_EMAIL,
+  const sale = saleNow();
+  res.json({ payments: !!stripe, testMode: TEST_MODE, price: sale ? sale.cents : PRICE_CENTS, regularPrice: PRICE_CENTS, currency: "usd", support: SUPPORT_EMAIL,
              paypal: PAYPAL.on ? { clientId: PAYPAL.id, sandbox: !PAYPAL.live } : null,
-             sale: saleOn() ? { name: SALE.name, endsAt: new Date(SALE.ends).toISOString() } : null,
+             sale: sale ? { name: sale.name, what: sale.what || null, endsAt: new Date(sale.ends).toISOString() } : null,
              ads: ADS.on ? { id: ADS.id, label: ADS.label } : null });
 });
 
@@ -161,7 +160,7 @@ app.post("/api/checkout", limit(10), async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: priceNow(), product_data: {
-        name: PRODUCT_NAME + (saleOn() ? ` (${SALE.name})` : ""),
+        name: PRODUCT_NAME + saleLabel(),
         description: "Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast updates every time you return.",
       } } }],
       metadata: { chart_hash: chartHash(key), product: PRODUCT },
@@ -253,7 +252,7 @@ app.post("/api/paypal/order", limit(10), async (req, res) => {
       intent: "CAPTURE",
       purchase_units: [{
         custom_id: chartHash(ENGINE.chartKey(inp)),
-        description: (PRODUCT_NAME + (saleOn() ? ` (${SALE.name})` : "")).slice(0, 127),
+        description: (PRODUCT_NAME + saleLabel()).slice(0, 127),
         amount: { currency_code: "USD", value: (priceNow() / 100).toFixed(2) },
       }],
       payment_source: { paypal: { experience_context: {
