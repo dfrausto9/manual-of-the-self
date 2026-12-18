@@ -361,7 +361,7 @@
     const bar = $("#salebar"), off = Math.round((1 - c.price / c.regularPrice) * 100);
     const star = (x, y, r) => `<path d="M${x} ${y - r}L${x + r * .22} ${y - r * .22}L${x + r} ${y}L${x + r * .22} ${y + r * .22}L${x} ${y + r}L${x - r * .22} ${y + r * .22}L${x - r} ${y}L${x - r * .22} ${y - r * .22}Z"/>`;
     bar.innerHTML = `<svg class="sb-stars" viewBox="0 0 1100 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${[[500, 30, 13], [622, 150, 8], [452, 112, 7], [868, 24, 9], [1078, 92, 12], [14, 160, 9], [330, 20, 7]].map(v => star(...v)).join("")}</svg>
-      <div><h2 class="sb-name">${esc(c.sale.name)}</h2><p class="sb-what">Your full weather forecast and complete Destiny Matrix reading. One time, per profile.</p></div>
+      <div><h2 class="sb-name">${esc(c.sale.name)}</h2><p class="sb-what">${esc(c.sale.what || "Your full weather forecast and complete Destiny Matrix reading. One time, per profile.")}</p></div>
       <div class="sb-price"><strong>${priceText(c)}</strong><span class="sb-was"><s>${money(c.regularPrice)}</s><span class="sb-save">Save ${off}%</span></span></div>
       <div class="sb-act"><button type="button" class="sb-btn" id="sbGo">Get my forecast</button><span class="sb-count" id="sbCount"></span></div>`;
     const toOffer = () => { goTo("calSec"); setTimeout(() => $("#buyBtn")?.focus({ preventScroll: true }), 600); };
