@@ -7,7 +7,7 @@
  * Payments: Stripe Checkout or PayPal, one-time. Stripe is the record of purchases, so no database is needed:
  *   - each Checkout Session carries a chart_hash (an HMAC of the birth chart, not the birth data itself)
  *   - after payment, /api/claim checks the session with Stripe and issues an unlock token
- *     (9 months of forecast from the day of purchase; see shared/unlock.js)
+ *     (9 months or 2 years of forecast from the day of purchase; see shared/unlock.js)
  *   - PayPal orders carry the same chart_hash as custom_id; /api/paypal/capture checks the order with PayPal,
  *     records the purchase in Stripe as a customer (email + chart_hash) and issues the unlock token
  *   - /api/restore finds earlier purchases (Stripe sessions or PayPal records) by email + chart
@@ -17,6 +17,7 @@
  *   UNLOCK_SECRET       optional; signs unlock tokens and purchase records (falls back to one derived from the Stripe key,
  *                       so without it, changing the Stripe key locks out everyone who has bought)
  *   PRICE_CENTS         optional; default 900 ($9.00)
+ *   TWO_YEAR_PRICE_CENTS  optional; default 1800 ($18.00) for 2 years; set to 0 to stop offering it
  *   SALE_PRICE_CENTS    optional sale price (default 499 = $4.99); set to 0 to turn the sale off
  *   SALE_STARTS / SALE_ENDS  optional ISO times for the sale window (default: now until Dec 1 2026 00:00 Pacific)
  *   SALE_NAME           optional label shown on the site (default "Black Friday special")
@@ -46,6 +47,13 @@ const { salesFrom, currentSale } = require("./shared/sales.js");
 const SALES = salesFrom(process.env);
 const saleNow = () => currentSale(SALES, PRICE_CENTS);
 const priceNow = () => saleNow()?.cents ?? PRICE_CENTS;
+const TWO_YEAR_CENTS = parseInt(process.env.TWO_YEAR_PRICE_CENTS ?? "1800", 10) || 0;
+// Show 2 years only while it costs less per month than 9 months does today, so a deep sale never makes it the worse deal
+const twoYearOffered = () => TWO_YEAR_CENTS > 0 && TWO_YEAR_CENTS / 24 < priceNow() / 9;
+// What a buyer picked. Sales apply to the 9-month forecast only.
+const planOf = body => (body?.plan === "y2" && TWO_YEAR_CENTS > 0
+  ? { id: "y2", cents: TWO_YEAR_CENTS, covers: "2 years", label: " (2 years)" }
+  : { id: "m9", cents: priceNow(), covers: "9 months", label: saleLabel() });
 const saleLabel = () => { const s = saleNow(); return s ? ` (${s.name})` : ""; };
 const SUPPORT_EMAIL = (process.env.SUPPORT_EMAIL || "tarotrightnow@gmail.com").trim();
 const TEST_MODE = STRIPE_KEY.startsWith("sk_test_");
@@ -73,7 +81,7 @@ app.use(express.json({ limit: "4kb" }));
 
 // ---------------- helpers ----------------
 const hmac = s => crypto.createHmac("sha256", SECRET).update(s).digest("base64url");
-const { makeUnlocks, PLAN } = require("./shared/unlock.js");
+const { makeUnlocks } = require("./shared/unlock.js");
 const UNLOCKS = makeUnlocks(hmac);
 const chartHash = key => hmac("chart:" + key).slice(0, 32);
 const safeEqual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -130,7 +138,7 @@ setInterval(() => { const now = Date.now(); for (const hits of limiters) for (co
 // ---------------- API ----------------
 app.get("/api/config", (req, res) => {
   const sale = saleNow();
-  res.json({ payments: !!stripe, testMode: TEST_MODE, price: sale ? sale.cents : PRICE_CENTS, regularPrice: PRICE_CENTS, currency: "usd", support: SUPPORT_EMAIL,
+  res.json({ payments: !!stripe, testMode: TEST_MODE, price: sale ? sale.cents : PRICE_CENTS, regularPrice: PRICE_CENTS, twoYearPrice: twoYearOffered() ? TWO_YEAR_CENTS : null, currency: "usd", support: SUPPORT_EMAIL,
              paypal: PAYPAL.on ? { clientId: PAYPAL.id, sandbox: !PAYPAL.live } : null,
              sale: sale ? { name: sale.name, what: sale.what || null, endsAt: new Date(sale.ends).toISOString() } : null,
              ads: ADS.on ? { id: ADS.id, label: ADS.label } : null });
@@ -158,16 +166,16 @@ app.post("/api/teaser", limit(40), (req, res) => {
 app.post("/api/checkout", limit(10), async (req, res) => {
   if (!stripe) return res.status(503).json({ error: "Payments aren't set up yet." });
   const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
-  const key = ENGINE.chartKey(inp);
+  const key = ENGINE.chartKey(inp), plan = planOf(req.body);
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-      line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: priceNow(), product_data: {
-        name: PRODUCT_NAME + saleLabel(),
-        description: "Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast covers 9 months from today; the Destiny Matrix reading stays unlocked. One payment, no renewal.",
+      line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: plan.cents, product_data: {
+        name: PRODUCT_NAME + plan.label,
+        description: `Unlocks the weather calendar, chapters ahead and full Destiny Matrix reading for one birth chart. The forecast covers ${plan.covers} from today; the Destiny Matrix reading stays unlocked. One payment, no renewal.`,
       } } }],
-      metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: PLAN },
-      payment_intent_data: { metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: PLAN } },
+      metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: plan.id },
+      payment_intent_data: { metadata: { chart_hash: chartHash(key), product: PRODUCT, plan: plan.id } },
       allow_promotion_codes: true,
       custom_text: { submit: { message: `Delivered instantly on the Manual of the Self site. All sales are final. Questions or problems with your purchase: ${SUPPORT_EMAIL}` } },
       success_url: `${origin(req)}/?paid={CHECKOUT_SESSION_ID}`,
@@ -251,13 +259,14 @@ async function paypal(method, url, body) {
 app.post("/api/paypal/order", limit(10), async (req, res) => {
   if (!PAYPAL.on) return res.status(503).json({ error: "PayPal isn't set up yet." });
   const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
+  const plan = planOf(req.body);
   try {
     const r = await paypal("POST", "/v2/checkout/orders", {
       intent: "CAPTURE",
       purchase_units: [{
-        custom_id: `${chartHash(ENGINE.chartKey(inp))}:${PLAN}`,   // orders from before the 9-month plan have no ":m9"
-        description: (PRODUCT_NAME + saleLabel()).slice(0, 127),
-        amount: { currency_code: "USD", value: (priceNow() / 100).toFixed(2) },
+        custom_id: `${chartHash(ENGINE.chartKey(inp))}:${plan.id}`,   // orders from before the 9-month plan have no plan
+        description: (PRODUCT_NAME + plan.label).slice(0, 127),
+        amount: { currency_code: "USD", value: (plan.cents / 100).toFixed(2) },
       }],
       payment_source: { paypal: { experience_context: {
         brand_name: "Manual of the Self", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW",
@@ -332,7 +341,7 @@ app.post("/api/matrix", limit(40), (req, res) => {
   const { inp, error } = readBirth(req.body?.birth); if (error) return res.status(400).json({ error });
   const key = ENGINE.chartKey(inp);
   const isSample = req.body?.token === "sample" && key === SAMPLE_KEY;
-  if (!isSample && !UNLOCKS.check(req.body?.token, key))   // stays open after the forecast's 9 months end
+  if (!isSample && !UNLOCKS.check(req.body?.token, key))   // stays open after the forecast ends
     return res.status(403).json({ error: "locked" });
   res.json(MATRIX_DEPTH.matrixReading(inp.date));
 });

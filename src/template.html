@@ -237,6 +237,14 @@ footer { color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--lin
 .locked .price small { font-family: var(--body); font-size: 13px; color: var(--muted); margin-left: 6px; }
 .locked .fine { font-size: 12.5px; color: var(--muted); }
 .restore { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.plans { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.plans .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.plan { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.plan:has(input:checked) { border-color: var(--accent); background: var(--bg); }
+.plan:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plan input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; }
+.plan > span:nth-child(2) { flex: 1; display: grid; } .plan > span small { color: var(--muted); font-size: 13px; }
+.plan .price { font-size: 26px; white-space: nowrap; }
 .paypal-row { display: grid; gap: 6px; }
 #paypalBtns { width: 100%; max-width: 320px; min-height: 44px; }
 .restore .row input { flex: 1 1 200px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; }
@@ -466,7 +474,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
   <dialog class="profdlg" id="profDlg" aria-labelledby="profDlgTitle">
     <div class="in">
       <div class="top"><h3 id="profDlgTitle">Saved profiles</h3><button type="button" class="btn ghost sm" id="profClose">Done</button></div>
-      <p class="pnote">Every chart you read is saved here automatically, in this browser only. No account, no password. The free chart is always free; a weather forecast unlock covers one profile for 9 months.</p>
+      <p class="pnote">Every chart you read is saved here automatically, in this browser only. No account, no password. The free chart is always free; a weather forecast unlock covers one profile for the time you choose.</p>
       <div class="proflist" id="proflist"></div>
       <div class="backup">
         <strong>Use your profiles on another device</strong>
@@ -585,7 +593,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
 
   <footer>
     <div class="policies">
-      <div><strong>All sales final</strong><span>Each purchase covers 9 months of forecast from the day you buy, and doesn't renew by itself. The full forecast is delivered instantly, so purchases aren't refundable. Preview the sample chart's full forecast before you buy. If something goes wrong, like a payment that didn't unlock your forecast, email me and I'll fix it.</span></div>
+      <div><strong>All sales final</strong><span>Each purchase covers 9 months or 2 years of forecast, as you choose, from the day you buy, and doesn't renew by itself. The full forecast is delivered instantly, so purchases aren't refundable. Preview the sample chart's full forecast before you buy. If something goes wrong, like a payment that didn't unlock your forecast, email me and I'll fix it.</span></div>
       <div><strong>Contact</strong><span>Questions or help with a purchase: <a href="mailto:tarotrightnow@gmail.com">tarotrightnow@gmail.com</a></span></div>
       <div><strong>Privacy</strong><span>The free chart is calculated in your browser. The full forecast and Destiny Matrix reading are calculated on our server; birth details are used for that calculation and not stored. Payments are handled by Stripe or PayPal, and your unlock is remembered in your browser. Google's ad tag uses cookies to tell us when a visit from a Google ad leads to a purchase; it gets the purchase amount, never your birth details.</span></div>
     </div>
