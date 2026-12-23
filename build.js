@@ -5,6 +5,19 @@ const path = require("path");
 const read = f => fs.readFileSync(path.join(__dirname, f), "utf8");
 const libs = ["shared/cities.js", "shared/engine.js", "shared/interp.js", "shared/maya.js", "shared/matrix.js"].map(read).join("\n");
 let page = read("src/template.html").replace("/*__LIBS__*/", () => libs).replace("/*__APP__*/", () => read("src/app.js"));
+// "Sky weather ahead" note; the inline script removes it once it is out of date
+const sky = require("./shared/sky-weather.js");
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+page = page.replace("<!--__SKY__-->", () => Date.now() >= Date.parse(sky.until) ? "" : `<section class="skynews" id="skynews" aria-labelledby="skyTitle">
+    <video controls playsinline preload="none" poster="${esc(sky.poster)}" src="${esc(sky.video)}" aria-label="${esc(sky.videoLabel)}"></video>
+    <div class="sk-text">
+      <div class="eyebrow">${esc(sky.eyebrow)}</div>
+      <h2 id="skyTitle">${esc(sky.title)}</h2>
+      <p>${esc(sky.intro)}</p>
+      <ul>${sky.dates.map(([d, t]) => `<li><b>${esc(d)}</b><span>${esc(t)}</span></li>`).join("")}</ul>
+    </div>
+  </section>
+  <script>if (Date.now() >= ${Date.parse(sky.until)}) document.getElementById("skynews").remove();</script>`);
 // serve the astronomy library from our own site instead of a CDN
 page = page.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/astronomy-engine@[^"]+"><\/script>/, '<script src="/vendor/astronomy.browser.min.js"></script>');
 // everything before the toolbar (title, meta, fonts, styles) belongs in <head>
