@@ -8,16 +8,18 @@ let page = read("src/template.html").replace("/*__LIBS__*/", () => libs).replace
 // "Sky weather ahead" note; the inline script removes it once it is out of date
 const sky = require("./shared/sky-weather.js");
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-page = page.replace("<!--__SKY__-->", () => Date.now() >= Date.parse(sky.until) ? "" : `<section class="skynews" id="skynews" aria-labelledby="skyTitle">
-    <video controls playsinline preload="none" poster="${esc(sky.poster)}" src="${esc(sky.video)}" aria-label="${esc(sky.videoLabel)}"></video>
+const skyNotes = (Array.isArray(sky) ? sky : [sky]).filter(n => Date.now() < Date.parse(n.until));
+page = page.replace("<!--__SKY__-->", () => skyNotes.map((n, i) => `<section class="skynews" ${i ? "" : 'id="skynews" '}data-from="${Date.parse(n.from || 0)}" data-until="${Date.parse(n.until)}" aria-labelledby="skyTitle${i}" hidden>
+    <video controls playsinline preload="none" poster="${esc(n.poster)}" src="${esc(n.video)}" aria-label="${esc(n.videoLabel)}"></video>
     <div class="sk-text">
-      <div class="eyebrow">${esc(sky.eyebrow)}</div>
-      <h2 id="skyTitle">${esc(sky.title)}</h2>
-      <p>${esc(sky.intro)}</p>
-      <ul>${sky.dates.map(([d, t]) => `<li><b>${esc(d)}</b><span>${esc(t)}</span></li>`).join("")}</ul>
+      <div class="eyebrow">${esc(n.eyebrow)}</div>
+      <h2 id="skyTitle${i}">${esc(n.title)}</h2>
+      <p>${esc(n.intro)}</p>
+      <ul>${n.dates.map(([d, t]) => `<li><b>${esc(d)}</b><span>${esc(t)}</span></li>`).join("")}</ul>
     </div>
-  </section>
-  <script>if (Date.now() >= ${Date.parse(sky.until)}) document.getElementById("skynews").remove();</script>`);
+  </section>`).join("\n  ") + (skyNotes.length ? `
+  <script>(() => { const now = Date.now(); let shown = false;
+    document.querySelectorAll("section.skynews").forEach(s => { if (!shown && now >= +s.dataset.from && now < +s.dataset.until) { s.hidden = false; s.id = "skynews"; shown = true; } else s.remove(); }); })();</script>` : ""));
 // serve the astronomy library from our own site instead of a CDN
 page = page.replace(/<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/astronomy-engine@[^"]+"><\/script>/, '<script src="/vendor/astronomy.browser.min.js"></script>');
 // everything before the toolbar (title, meta, fonts, styles) belongs in <head>
