@@ -3,9 +3,10 @@
 function makeForecast(ENGINE, A) {
   const { lonOf, speedOf, sep, houseOf, addDays, aspectBetween, targets, targetLon, ASPECTS } = ENGINE;
   // Scan slow planets day by day; return periods when each transit is within orb, with exact dates.
-  function transitCalendar(c, start, months) {
+  function transitCalendar(c, start, months, until) {
     const SLOW = { mars: 1.2, jupiter: 2, saturn: 2, uranus: 1.5, neptune: 1.5, pluto: 1.5, node: 1.5 };
     const end = new Date(start); end.setMonth(end.getMonth() + months);
+    if (until && until < end) end.setTime(Math.max(+until, +addDays(start, 3)));   // a 9-month unlock stops on its last day
     const days = Math.ceil((end - start) / 86400000);
     const lons = {}; for (const t in SLOW) lons[t] = [];
     for (let i = 0; i <= days + 1; i++) { const d = addDays(start, i); for (const t in SLOW) lons[t].push(lonOf(t, d)); }

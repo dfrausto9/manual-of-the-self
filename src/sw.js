@@ -38,6 +38,7 @@ self.addEventListener("fetch", event => {
   const sameOrigin = url.origin === self.location.origin;
 
   if (sameOrigin && url.pathname.startsWith("/api/")) return;
+  if (sameOrigin && url.pathname.endsWith(".mp4")) return;   // video is streamed in pieces, which the cache cannot store
 
   if (req.mode === "navigate") {
     event.respondWith(pageFirstFromNetwork(req));
