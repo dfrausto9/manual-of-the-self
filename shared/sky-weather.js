@@ -20,4 +20,19 @@ module.exports = [
     poster: "/sky-2026-12-mercury-capricorn.jpg",
     videoLabel: "Video: Mercury in Capricorn and all 12 signs (1 min 17 s)",
   },
+{
+    from: "2027-01-07T12:25:00-08:00",
+    until: "2027-01-22T04:17:00-08:00",   // full moon in Leo
+    eyebrow: "Sky weather now · New moon Jan 7",
+    title: "New moon in Capricorn",
+    intro: "A fresh start for real plans. Set one clear, practical intention in the two days after the new moon. Mars turns retrograde three days later, so start small and build steadily.",
+    dates: [
+      ["Jan 7, 12:25 PM PT", "New moon at 17° Capricorn"],
+      ["Jan 10, 5:01 AM PT", "Mars turns retrograde in Virgo: pace yourself"],
+      ["Jan 22, 4:17 AM PT", "Next: full moon in Leo"],
+    ],
+    video: "/sky-2027-01-new-moon-capricorn.mp4",
+    poster: "/sky-2027-01-new-moon-capricorn.jpg",
+    videoLabel: "Video: the new moon in Capricorn and all 12 signs (1 min 17 s)",
+  },
 ];
