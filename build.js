@@ -31,6 +31,7 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Your birth chart read as a manual of the self, with a dated forecast of the sky weather moving through it.">
+<meta name="p:domain_verify" content="84784cfed3690eeaa09172dbbc656329"/>
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
